@@ -286,11 +286,11 @@ fn a_mates_icon_offers_looser_and_stricter_rules() {
     use solidcraft_engine::doc::joints::{Constraint, RefShape};
     let (looser, stricter) = super::variants(Constraint::Mate, RefShape::Plane, RefShape::Plane);
     assert!(stricter.is_empty(), "{stricter:?}");
-    assert_eq!(looser.first(), Some(&Constraint::Flush), "{looser:?}");
+    assert!(!looser.contains(&Constraint::Flush), "Coincident is one rule, Flip switches it: {looser:?}");
     assert!(looser.contains(&Constraint::Distance) && looser.contains(&Constraint::Parallel) && looser.contains(&Constraint::Angle), "{looser:?}");
     let (_, stricter) = super::variants(Constraint::Parallel, RefShape::Plane, RefShape::Plane);
     assert_eq!(stricter.first(), Some(&Constraint::Distance), "{stricter:?}");
-    assert!(stricter.contains(&Constraint::Mate) && stricter.contains(&Constraint::Flush), "{stricter:?}");
+    assert!(stricter.contains(&Constraint::Mate) && !stricter.contains(&Constraint::Flush), "one Coincident: {stricter:?}");
 }
 
 /// On the card, a click on the mate's icon shows its other rules; a click on Parallel makes it
@@ -334,5 +334,7 @@ fn a_mate_downgrades_to_parallel_and_back_in_two_clicks() {
     open_cross(&mut h);
     h.step(&json!({"click": {"handle": "pick_card:variant:mate"}})).unwrap();
     h.frames(2);
-    assert_eq!(rule(&h), Some(Constraint::Mate), "back to a mate");
+    // Flipped, the block's face now looks the same way as the plate's: Coincident comes back
+    // aligned, so the block is not turned back over.
+    assert_eq!(rule(&h), Some(Constraint::Flush), "back to Coincident, aligned as it faces now");
 }

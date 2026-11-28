@@ -85,7 +85,7 @@
   "ui.editJointLimits": "Edit Mate Limits",
   "ui.joints": "Mates",
   "constrain.rule_mate": "Coincident",
-  "constrain.rule_flush": "Coincident (aligned)",
+  "constrain.rule_flush": "Coincident",
   "constrain.rule_point_on_axis": "Coincident (on axis)",
   "constrain.rule_insert": "Concentric + Coincident",
   "constrain.rule_centre": "Coincident (at centre)",

@@ -141,12 +141,15 @@ fn two_facing_faces_offer_mate_first_and_it_seats_the_part() {
     assert!(h.app.session.doc.assembly.joints.is_empty() && !crate::quick_constrain::is_open(&h.app));
 }
 
-/// Two faces looking the same way (both tops) are flush first; two faces of one part open nothing.
+/// Two faces looking the same way (both tops): Coincident first, one rule (no separate Flush), and it
+/// keeps them aligned; two faces of one part open nothing.
 #[test]
 fn same_way_faces_are_flush_first_and_one_part_opens_nothing() {
     let mut h = plate_and_block();
     select(&mut h, &[Vec3::new(5.0, 5.0, 10.0), Vec3::new(31.0, 41.0, 70.0)]);
-    assert_eq!(rules(&h).first(), Some(&Constraint::Flush), "{:?}", rules(&h));
+    assert_eq!(rules(&h).first(), Some(&Constraint::Mate), "{:?}", rules(&h));
+    assert!(!rules(&h).contains(&Constraint::Flush), "{:?}", rules(&h));
+    assert!(h.app.menu.constrain.open.as_ref().is_some_and(|b| b.aligned), "Coincident will keep them aligned");
     select(&mut h, &[Vec3::new(5.0, 5.0, 10.0), Vec3::new(5.0, 5.0, 0.0)]);
     assert!(!crate::quick_constrain::is_open(&h.app), "both on the plate");
     select(&mut h, &[Vec3::new(5.0, 5.0, 10.0)]);
@@ -266,7 +269,7 @@ fn rules_on_nearly_parallel_faces_move_the_part_the_least() {
     for (rule, plate_face, block_face, same) in [
         (Constraint::Parallel, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 70.0), true),
         (Constraint::Parallel, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 50.0), false),
-        (Constraint::Flush, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 70.0), true),
+        (Constraint::Mate, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 70.0), true),
         (Constraint::Mate, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 50.0), false),
     ] {
         let mut h = plate_and_block();
@@ -281,6 +284,10 @@ fn rules_on_nearly_parallel_faces_move_the_part_the_least() {
         let label = crate::dialogs_constrain::label(rule);
         h.step(&json!({"click": {"handle": format!("dialog:quick_constrain:{label}")}})).unwrap();
         h.frames(3);
+        if rule == Constraint::Mate && same {
+            let made = h.app.session.doc.assembly.joints.first().and_then(|j| j.constraint);
+            assert_eq!(made, Some(Constraint::Flush), "Coincident on faces facing the same way keeps them aligned");
+        }
         let after = h.app.session.occurrence_placement(&[block]).unwrap().world;
         // The block's own up (its z axis) before and after: a few degrees apart, not turned over.
         let (zb, za) = (Vec3::new(before[2][0], before[2][1], before[2][2]), Vec3::new(after[2][0], after[2][1], after[2][2]));

@@ -557,7 +557,13 @@ fn strictness(c: Constraint) -> u8 {
 /// or less (nearest first, to its left), and those that hold more (nearest first, to its right).
 pub(crate) fn variants(c: Constraint, a: RefShape, b: RefShape) -> (Vec<Constraint>, Vec<Constraint>) {
     let s = strictness(c);
-    let all: Vec<Constraint> = Constraint::fitting(a, b).into_iter().filter(|x| *x != c).collect();
+    // Mate and Flush are one rule, Coincident (Flip switches them): the other is not a variant, and
+    // only one of them is offered.
+    let coincident = |x: Constraint| matches!(x, Constraint::Mate | Constraint::Flush);
+    let all: Vec<Constraint> = Constraint::fitting(a, b)
+        .into_iter()
+        .filter(|x| *x != c && !(coincident(*x) && coincident(c)) && *x != Constraint::Flush)
+        .collect();
     let mut looser: Vec<Constraint> = all.iter().copied().filter(|x| strictness(*x) <= s).collect();
     looser.sort_by_key(|x| std::cmp::Reverse(strictness(*x)));
     let mut stricter: Vec<Constraint> = all.into_iter().filter(|x| strictness(*x) > s).collect();
@@ -844,6 +850,19 @@ fn run(app: &mut SolveApp, act: Do) -> Result<(), String> {
         // The same references kept, the rule changed in place (its gap carries over).
         Do::Swap(id, rule) => {
             let j = app.session.doc.assembly.joints.iter().find(|j| j.id == id).cloned().ok_or("the constraint is gone")?;
+            // Coincident as the two face now: aligned (Flush) when they face the same way, so nothing
+            // turns over; Flip switches it afterwards.
+            // How the two face now: references pointing the same way (the faces look the same way)
+            // give aligned (Flush), so the part is not turned back over; else face to face (Mate).
+            let rule = if rule == Constraint::Mate {
+                let st = app.session.model.state();
+                match (app.session.doc.origin_world(&st, &j.a), app.session.doc.origin_world(&st, &j.b)) {
+                    (Ok(a), Ok(b)) if (0..3).map(|i| a[2][i] * b[2][i]).sum::<f64>() > 0.0 => Constraint::Flush,
+                    _ => rule,
+                }
+            } else {
+                rule
+            };
             let mut p = json!({"constraint": j.name, "type": rule.name()});
             if rule == Constraint::Angle {
                 // The angle the two references make now, so nothing turns.

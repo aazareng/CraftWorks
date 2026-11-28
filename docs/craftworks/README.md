@@ -1,0 +1,70 @@
+# CraftWorks
+
+A personal, SolidWorks-flavoured build of [SolidCraft](https://github.com/tangency-labs/solidcraft),
+kept on the branch `my-solidworks-tools` of github.com/aazareng/SolidCraft. SolidCraft's code is MIT
+OR Apache-2.0; its look (UI kit, icons, theme, name and logo) is under LICENSE-BRAND, which allows
+this build for personal use but not distributing it to others without the maintainers' permission.
+
+## Taking a new SolidCraft version
+
+```
+powershell -File scripts\craftworks\sync.ps1
+```
+
+It merges SolidCraft's `main` into `my-solidworks-tools`, runs CraftWorks' tests and builds
+`target\release\solidcraft.exe`. Git re-applies our changes and stops only where SolidCraft changed
+the same lines as we did; `git rerere` (on in this clone) remembers each resolution and repeats it
+next time. Resolve what it lists, `git add`, `git commit`, and run the script again.
+
+## Keeping updates cheap
+
+- New behaviour goes in **our own files** (below), reached from SolidCraft's code through a call or
+  two. Never copy a SolidCraft file to change it.
+- Wording goes in **`assets/locales/fork/en.json`** (English shown by the app, switched on in
+  `crates/ui-egui/src/i18n.rs`), never in `assets/locales/en.json`. Keep `{placeholders}` as they are.
+- The app's shown name is `crates/ui-egui/src/fork.rs` `APP_NAME`. Settings folder, storage name and
+  file format keep SolidCraft's names, so settings and designs carry over.
+- SolidCraft's tests keep passing unchanged (they read SolidCraft's English and name).
+
+## Our own files
+
+| File | What |
+|---|---|
+| `crates/ui-egui/src/pick_card.rs` | pick card (mates around a part, cross menu) and breadcrumbs |
+| `crates/ui-egui/src/quick_constrain.rs` | quick-mate bar, Width, Symmetric, Coincident with Flip |
+| `crates/ui-egui/src/plane_mate.rs` | Plane Mate (Shift+P) |
+| `crates/ui-egui/src/smart_edit.rs` | Smart Edit (Shift+D), into linked designs |
+| `crates/ui-egui/src/drill.rs` | Drill Up/Down (Alt+Up/Down, Alt+wheel) |
+| `crates/ui-egui/src/ortho.rs` | Ortho (Shift+O) |
+| `crates/ui-egui/src/shortcut_bar.rs` | shortcut bar (S) |
+| `crates/ui-egui/src/occurrence_rotate.rs` | right-drag turns a part |
+| `crates/ui-egui/src/fork.rs` | the app's name |
+| `assets/locales/fork/en.json` | CraftWorks wording (Mates, mate names, the name) |
+| `assets/locales/pending/assembly-plane-mate.json` | labels of our commands |
+| `crates/look/themes/craftworks.json` | the CraftWorks theme |
+| `docs/craftworks/` | these notes and plans |
+| `scripts/craftworks/` | the sync script |
+
+## Hooks in SolidCraft's files
+
+Where a SolidCraft update may conflict. Each is a few lines that call into our files.
+
+| File | Hook |
+|---|---|
+| `crates/ui-egui/src/lib.rs` | `mod` lines; app state fields; `ui.*` command routing; `smart_edit::tick` |
+| `crates/engine/src/cmd/edit.rs`, `schema/edit.rs` | the `ui.*` command stubs (keys) |
+| `crates/ui-egui/src/keymap.rs` | default keys (S, Shift+P/O/D, Alt+arrows) |
+| `crates/ui-egui/src/viewport.rs` | right-drag and Alt+wheel before navigation; selected hidden origins drawn |
+| `crates/ui-egui/src/navigation.rs`, `mouse_gesture.rs`, `toolbar.rs` | right-drag ownership; Esc cancels a turn; ribbon bottom |
+| `crates/ui-egui/src/occurrence_drag.rs` | `run_frame`; drag moves only the grabbed part |
+| `crates/ui-egui/src/context_menu.rs` | quick-mate bar and pick card drawn each frame |
+| `crates/ui-egui/src/dialogs.rs` | Hole always remembers its options |
+| `crates/ui-egui/src/dialogs_assembly.rs` | a part's origin point as a mate reference |
+| `crates/ui-egui/src/dialogs_constrain.rs` | labels and icons of Centre and Align |
+| `crates/ui-egui/src/dialogs_frame.rs` | Merge tangent segments checkbox |
+| `crates/ui-egui/src/quick_measure.rs` | measurement summary for the breadcrumbs |
+| `crates/ui-egui/src/prefs.rs`, `prefs/fields/shortcuts.rs` | our preference fields; theme count in a test |
+| `crates/ui-egui/src/documents.rs`, `starting.rs`, `view_windows.rs`, `apps/solidcraft/src/main.rs` | the shown name |
+| `crates/ui-egui/src/i18n.rs`, `crates/ui-text/src/lib.rs` | the wording overlay |
+| `crates/doc/src/joints.rs`, `crates/engine/src/cmd/assembly_constraint.rs` | Centre and Align rules (saved in designs: those designs open fully only in CraftWorks) |
+| `crates/engine/src/cmd/component*.rs`, `schema/component*.rs` | `occurrence.drag` `rotate` |

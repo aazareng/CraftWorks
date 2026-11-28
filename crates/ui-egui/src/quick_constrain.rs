@@ -79,6 +79,9 @@ struct Bar {
     made: Option<Made>,
     /// Where the bar was drawn last (faded while the pointer is off it).
     rect: Option<egui::Rect>,
+    /// The two picks face the same way now: Coincident keeps them so (aligned, Flush), else face
+    /// to face (anti-aligned, Mate), whichever moves the part least. Flip switches it.
+    aligned: bool,
 }
 
 /// A constraint the bar made, still open to change.
@@ -122,16 +125,13 @@ impl Rule {
     }
 }
 
-/// The rules the picks `a` and `b` fit, the likeliest first: as the Constrain dialog orders them,
-/// except that two faces looking the same way are flush first rather than mated.
+/// The rules the picks `a` and `b` fit, the likeliest first: as the Constrain dialog orders them.
+/// Mate and Flush are one rule here, Coincident (shown as Mate; [`apply`] makes it Flush when the
+/// two face the same way now, and Flip switches it), as SolidWorks has it.
 fn ranked(a: &SnapPt, b: &SnapPt, sa: RefShape, sb: RefShape) -> Vec<Constraint> {
     let mut rules = Constraint::fitting(sa, sb);
-    if sa == RefShape::Plane
-        && sb == RefShape::Plane
-        && a.z.dot(b.z) > PARALLEL
-        && let (Some(m), Some(f)) = (rules.iter().position(|c| *c == Constraint::Mate), rules.iter().position(|c| *c == Constraint::Flush))
-    {
-        rules.swap(m, f);
+    if rules.contains(&Constraint::Mate) {
+        rules.retain(|c| *c != Constraint::Flush);
     }
     // A point and something round: on a round edge, likeliest at its centre; on a cylinder's face,
     // along its axis.
@@ -246,6 +246,7 @@ fn bar_for(app: &SolveApp, at: Pos2) -> Option<Bar> {
         error: None,
         made: None,
         rect: None,
+        aligned: false,
     };
     match picks.as_slice() {
         [a, b] => {
@@ -268,6 +269,7 @@ fn bar_for(app: &SolveApp, at: Pos2) -> Option<Bar> {
                 _ => None,
             };
             bar.picks = Picks::Pair { params: [a.snap.param.clone(), b.snap.param.clone()], frames };
+            bar.aligned = a.snap.z.dot(b.snap.z) > 0.0;
         }
         [_, _, _] => {
             bar.picks = symmetric(app, &sels, &picks)?;
@@ -302,6 +304,7 @@ pub(crate) fn offer_made(app: &mut SolveApp, name: String, rule: Constraint, val
         error: None,
         made: Some(Made { name, rule, value }),
         rect: None,
+        aligned: false,
     });
     app.menu.constrain.seen = app.session.selection.clone();
 }
@@ -523,6 +526,9 @@ fn apply(app: &mut SolveApp, bar: &Bar, rule: Rule) -> Result<String, String> {
                 (Constraint::Align, Some([fa, fb])) => (fa, fb),
                 _ => (a, b),
             };
+            // Coincident: face to face (Mate), or side by side when they face the same way now
+            // (Flush), so the part turns the least.
+            let c = if c == Constraint::Mate && bar.aligned { Constraint::Flush } else { c };
             let mut p = json!({"type": c.name(), "a": a, "b": b});
             if bar.flip {
                 p["flip"] = json!(true);
