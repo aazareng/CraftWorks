@@ -101,6 +101,10 @@ pub fn install() {
     #[cfg(test)]
     solidcraft_ui_text::pin_system_language();
     solidcraft_ui_text::install(LOCALES);
+    // CraftWorks' own English wording (Mates for Joints) in the app; this crate's tests keep
+    // SolidCraft's English, so its tests and its updates merge unchanged.
+    #[cfg(not(test))]
+    solidcraft_ui_text::use_fork_wording(true);
     crate::ui_kit::install_row_names(row_name);
 }
 

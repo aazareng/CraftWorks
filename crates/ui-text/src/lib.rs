@@ -25,6 +25,30 @@ const ENGLISH_ID: &str = "en";
 /// A shared crate's tests read it to check that the ids the crate names are in it.
 pub const SHARED_ENGLISH: &str = include_str!("../locales/en.json");
 
+/// CraftWorks' own English wording (Mates for Joints, SolidWorks-style mate names), laid over
+/// SolidCraft's English where an id has one: `assets/locales/fork/en.json`. Kept apart from the
+/// catalogs so merging SolidCraft's changes never touches it. Other languages are unchanged.
+const FORK_ENGLISH: &str = include_str!("../../../assets/locales/fork/en.json");
+
+/// Whether the app shows [`FORK_ENGLISH`]: switched on when the app starts
+/// ([`use_fork_wording`]), so tests read SolidCraft's own English and its updates merge cleanly.
+static FORK_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Show CraftWorks' own English wording from now on (the app does at start).
+pub fn use_fork_wording(on: bool) {
+    FORK_ON.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn fork_on() -> bool {
+    FORK_ON.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`FORK_ENGLISH`], parsed once.
+fn fork_english() -> &'static Messages {
+    static FORK: OnceLock<Messages> = OnceLock::new();
+    FORK.get_or_init(|| serde_json::from_str(FORK_ENGLISH).unwrap_or_default())
+}
+
 /// One language's messages, parsed from JSON (`{"id": "text", …}`) the first time they are read.
 pub struct Catalog {
     pub id: &'static str,
@@ -284,6 +308,12 @@ impl Locale {
 
     /// Stable message ID → translation → English → ID, in display order (see [`bidi`]).
     pub fn text(self, id: &str) -> &str {
+        if fork_on()
+            && self.0.id == ENGLISH_ID
+            && let Some(own) = fork_english().get(id)
+        {
+            return own;
+        }
         self.0.shown().get(id).or_else(|| english().messages().get(id)).map_or(id, String::as_str)
     }
 
@@ -322,6 +352,12 @@ impl Locale {
         let english = english().messages();
         for key in [format!("cmd.{id}"), format!("cmd.{}", id.replace('.', "_"))] {
             if english.get(&key).is_some_and(|text| text == label) {
+                if fork_on()
+                    && self.0.id == ENGLISH_ID
+                    && let Some(own) = fork_english().get(&key)
+                {
+                    return own;
+                }
                 if let Some(text) = self.0.shown().get(&key) {
                     return text;
                 }
@@ -616,5 +652,24 @@ mod tests {
         each_english_message(|id, _| ids.push(id.to_string()));
         assert!(ids.iter().any(|id| id == "ui.cancel"));
         assert_eq!(ids.len(), ENGLISH.messages().len());
+    }
+}
+
+#[cfg(test)]
+mod fork_tests {
+    /// CraftWorks' English overlay reads, names mates the SolidWorks way, and leaves no "joint" in
+    /// what it shows (the ids may keep it).
+    #[test]
+    fn the_fork_overlay_calls_joints_mates() {
+        let fork = super::fork_english();
+        assert!(fork.len() > 80, "{} entries", fork.len());
+        assert_eq!(fork.get("cmd.joint_create").map(String::as_str), Some("Mate"));
+        assert_eq!(fork.get("constrain.rule_mate").map(String::as_str), Some("Coincident"));
+        assert_eq!(fork.get("Rigid").map(String::as_str), Some("Lock"));
+        for (id, text) in fork {
+            // `{joint}` is a placeholder the app fills with the mate's name, never shown.
+            let shown = text.to_lowercase().replace("{joint}", "").replace("disjoint", "");
+            assert!(!shown.contains("joint"), "{id}: {text}");
+        }
     }
 }
