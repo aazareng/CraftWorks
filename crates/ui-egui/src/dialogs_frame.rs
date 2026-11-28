@@ -1307,6 +1307,9 @@ fn member_rows(app: &SolveApp, ui: &mut egui::Ui, m: &mut Member, inputs: &mut [
     enter |= hint_row(ui, "ui.frame_offset_b", b, "0 mm");
     enter |= hint_row(ui, "Angle", &mut m.angle, "0 deg");
     form_row(ui, "Mirror", |ui| check(ui, &mut m.mirror));
+    // One member along the picked lines and arcs, joined end to end where they are tangent (the
+    // engine's `continuous`): a single body for a bent rail. Corners, overrides and groups don't apply.
+    form_row(ui, "Merge tangent segments", |ui| check(ui, &mut m.continuous));
     let ups: Vec<&str> = UP_AXES.iter().map(|a| a.1).collect();
     choice_row(ui, "Up Axis", "frame_up", &mut m.up, &ups);
     enter |= text_row(ui, "Name", &mut m.name, tr("from the profile")).0;

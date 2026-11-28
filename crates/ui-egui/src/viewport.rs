@@ -7493,7 +7493,7 @@ fn build_highlight_with_projection(app: &SolveApp, projection: impl FnOnce() -> 
         let (mut hidden_axes, mut hidden_part_axes) = (Vec::new(), Vec::new());
         // Hidden Origin items that are selected (from the breadcrumbs, by Plane Mate) are drawn
         // too, in the selection's colours, while they stay selected.
-        let selected_fill = Color32::from_rgba_unmultiplied(t.sel_face.r(), t.sel_face.g(), t.sel_face.b(), 150);
+        let selected_fill = t.sel_face.gamma_multiply(150.0 / 255.0);
         let shown = hidden_lit
             .into_iter()
             .map(|h| (h, false))

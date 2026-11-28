@@ -90,6 +90,7 @@ pub mod documents;
 pub mod drag_extrude;
 pub mod drag_snap;
 pub(crate) mod drill;
+pub mod fork;
 pub mod easyprint_ui;
 pub mod edit_clipboard;
 pub mod edit_in_place;

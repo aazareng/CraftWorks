@@ -7,6 +7,7 @@
     "cmd.ui.shortcut_bar": "Shortcut Bar",
     "cmd.ui.smart_edit": "Smart Edit",
     "constrain.rule_align": "Align",
-    "constrain.rule_centre": "Centre"
+    "constrain.rule_centre": "Centre",
+    "Merge tangent segments": "Merge tangent segments"
   }
 }
