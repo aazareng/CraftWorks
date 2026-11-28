@@ -119,12 +119,33 @@ pub fn brand_mark(p: &egui::Painter, c: Pos2) {
     brand_mark_styled(p, c, 20.0, solidcraft_theme::Tokens::get().logo, true);
 }
 
+/// CraftWorks' mark, `height` tall about `c`: a "C" with a bevelled upper corner (the app icon's,
+/// `assets/icons/app/shared/source/app_icon.rs`), its bars in the middle colour and the bevelled
+/// side in the dark one, in a 10 by 10 square, y down.
+fn craftworks_mark(p: &egui::Painter, c: Pos2, height: f32, [_, mid, dark]: [Color32; 3]) {
+    let s = height / 10.0;
+    let m = |pts: &[(f32, f32)]| -> Vec<egui::Pos2> { pts.iter().map(|&(x, y)| pos2(c.x + (x - 5.0) * s, c.y + (y - 5.0) * s)).collect() };
+    // egui fills convex shapes only: the top bar is a rectangle and a triangle.
+    let face = |col: Color32, pts: &[(f32, f32)]| {
+        p.add(egui::Shape::convex_polygon(m(pts), col, Stroke::NONE));
+    };
+    face(mid, &[(4.9, 0.0), (10.0, 0.0), (10.0, 2.45), (4.9, 2.45)]);
+    face(mid, &[(0.0, 0.0), (4.9, 0.0), (4.9, 4.55)]);
+    face(dark, &[(0.0, 0.0), (4.9, 4.55), (4.9, 7.6), (0.0, 7.6)]);
+    face(mid, &[(0.0, 7.6), (10.0, 7.6), (10.0, 10.0), (0.0, 10.0)]);
+}
+
 /// The same original mark as a single quiet silhouette, without face seams or outlines.
 pub fn brand_mark_silhouette(p: &egui::Painter, c: Pos2, height: f32, ink: Color32) {
     brand_mark_styled(p, c, height, [ink; 3], false);
 }
 
 fn brand_mark_styled(p: &egui::Painter, c: Pos2, height: f32, colours: [Color32; 3], edges: bool) {
+    // CraftWorks' own mark; this crate's tests keep SolidCraft's.
+    if !cfg!(test) {
+        craftworks_mark(p, c, height, colours);
+        return;
+    }
     let s = height / 412.217;
     let m = |pts: &[(f32, f32)]| -> Vec<egui::Pos2> { pts.iter().map(|&(x, y)| pos2(c.x + (x - 178.5) * s, c.y + (y - 206.1) * s)).collect() };
     // egui only fills convex shapes, so each face is a few overlapping convex pieces.

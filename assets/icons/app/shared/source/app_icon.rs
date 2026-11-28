@@ -1,5 +1,5 @@
-//! Original SolidCraft mark, shared by desktop, packaging and CLI: the borderless mark, five
-//! faces with transparent gaps between them, drawn from the macOS icon's
+//! The app mark, shared by desktop, packaging and CLI. In CraftWorks: the red "C" below (it was
+//! SolidCraft's five-faced mark, drawn from the macOS icon's
 //! `macos/source/SolidCraft.icon/Assets/03-solid-blue-cutout.svg`.
 type P = (f32, f32);
 
@@ -11,41 +11,31 @@ struct Face {
     to: (P, [u8; 3]),
 }
 
-const FACES: [Face; 5] = [
-    // Inner side of the upper step.
+// CraftWorks' mark: a red "C" with a bevelled upper corner, drawn from the person's own design
+// (LOGO.SC, seen from the back), in units of a 10 by 10 square, y down.
+const FACES: [Face; 3] = [
+    // Top bar, up to the bevel.
     Face {
-        outline: &[(547.883, 282.66), (709.797, 188.211), (709.797, 375.985)],
-        from: ((619.14, 179.734), [29, 99, 198]),
-        to: ((694.687, 396.761), [21, 73, 158]),
+        outline: &[(0.0, 0.0), (10.0, 0.0), (10.0, 2.45), (4.9, 2.45), (4.9, 4.55)],
+        from: ((0.0, 0.0), [244, 44, 34]),
+        to: ((10.0, 4.55), [214, 18, 14]),
     },
-    // Top of the lower step.
+    // The bevelled left side, in shade.
     Face {
-        outline: &[(727.797, 593.626), (727.797, 407.136), (889.571, 500.381)],
-        from: ((619.14, 413.244), [69, 159, 255]),
-        to: ((790.839, 605.547), [35, 121, 231]),
+        outline: &[(0.0, 0.0), (4.9, 4.55), (4.9, 7.6), (0.0, 7.6)],
+        from: ((0.0, 0.0), [196, 6, 6]),
+        to: ((4.9, 7.6), [150, 0, 0]),
     },
-    // Right face, with the recess.
+    // Bottom bar.
     Face {
-        outline: &[(530.0, 521.17), (691.797, 427.912), (691.797, 655.928), (907.594, 531.545), (907.594, 740.159), (530.0, 957.8)],
-        from: ((632.876, 399.508), [27, 102, 207]),
-        to: ((783.971, 968.175), [18, 69, 150]),
-    },
-    // Left face, stepped.
-    Face {
-        outline: &[(116.406, 510.769), (116.406, 303.529), (494.0, 521.17), (494.0, 957.8), (314.203, 854.167), (314.203, 624.777)],
-        from: ((207.063, 303.357), [37, 141, 245]),
-        to: ((426.837, 968.175), [20, 97, 218]),
-    },
-    // Top of the extruded profile.
-    Face {
-        outline: &[(134.374, 272.334), (512.0, 53.364), (691.828, 157.015), (476.117, 282.846), (673.752, 396.761), (512.0, 489.993)],
-        from: ((385.63, 53.364), [81, 173, 255]),
-        to: ((522.989, 510.769), [43, 131, 241]),
+        outline: &[(0.0, 7.6), (10.0, 7.6), (10.0, 10.0), (0.0, 10.0)],
+        from: ((0.0, 7.6), [250, 34, 30]),
+        to: ((10.0, 10.0), [220, 16, 14]),
     },
 ];
 
-/// The mark's extent in SVG units: left, top, width, height.
-const BOUNDS: (f32, f32, f32, f32) = (116.406, 53.364, 791.188, 904.436);
+/// The mark's extent: left, top, width, height.
+const BOUNDS: (f32, f32, f32, f32) = (0.0, 0.0, 10.0, 10.0);
 
 /// This block is the icon image data
 pub fn rgba(size: usize) -> Result<Vec<u8>, String> {

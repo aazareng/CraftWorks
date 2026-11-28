@@ -345,9 +345,9 @@ fn a_gap_edit_keeps_a_flipped_mate_flipped() {
     let j = app.session.doc.assembly.joints.first().unwrap();
     assert_eq!((j.flip, j.offset), (flipped, 5.0), "still turned over, 5 mm off");
     // Another rule is named.
-    form(&mut app).rule = Some(Constraint::Flush);
+    form(&mut app).rule = Some(Constraint::Parallel);
     let c = apply_commands(&app, app.dialog.as_ref().unwrap()).unwrap();
-    assert_eq!(c[0].1["type"], json!("flush"), "{}", c[0].1);
+    assert_eq!(c[0].1["type"], json!("parallel"), "{}", c[0].1);
 }
 
 /// A refused Apply keeps both picks and the values typed, with the reason, so one wrong value is
@@ -373,9 +373,9 @@ fn a_refused_apply_keeps_the_picks() {
 /// wants the plane first (a point picked before the plate's face for a distance).
 #[test]
 fn the_freedom_line_follows_the_moving_part() {
-    let r = Refs { shapes: [RefShape::Point, RefShape::Plane], parts: [7, 3], params: None };
+    let r = Refs { shapes: [RefShape::Point, RefShape::Plane], parts: [7, 3], params: None, aligned: false };
     assert_eq!(held_and_moving(&r, Some(Constraint::Distance)), (3, 7), "swapped: the point's part moves");
-    let r = Refs { shapes: [RefShape::Plane, RefShape::Plane], parts: [3, 7], params: None };
+    let r = Refs { shapes: [RefShape::Plane, RefShape::Plane], parts: [3, 7], params: None, aligned: false };
     assert_eq!(held_and_moving(&r, Some(Constraint::Mate)), (3, 7));
     assert_eq!(held_and_moving(&r, None), (3, 7));
 }

@@ -3376,3 +3376,26 @@ fn mounting_plate_dialog_requires_a_face_and_whole_hole_count() {
     plate.count = "4.5".into();
     assert!(apply_commands(&app, &dialog).unwrap_err().contains("whole number"));
 }
+
+/// Merge tangent segments with the curves picked out of path order (or a whole sketch picked):
+/// they are laid end to end along the path, one member.
+#[test]
+fn continuous_member_takes_curves_in_any_order() {
+    let d = 100.0 / 2f64.sqrt();
+    let mut app = app_with(&[
+        ("sketch.create", json!({"plane": "XY", "name": "Chassis"})),
+        ("sketch.line", json!({"points": [[100, -200], [100, 0]]})),
+        ("sketch.arc.three_point", json!({"start": [100, 0], "through": [d, d], "end": [0, 100]})),
+        ("sketch.line", json!({"points": [[0, 100], [-300, 100]]})),
+        ("sketch.finish", json!({})),
+    ]);
+    let id = sketch_id(&app, "Chassis");
+    let mut ids: Vec<_> = app.session.doc.sketch(id).unwrap().curves.iter().map(|c| c.id.clone()).collect();
+    // Picked last line, first line, then the arc.
+    ids = vec![ids[2].clone(), ids[0].clone(), ids[1].clone()];
+    let mut d = dialog_on(&mut app, &ids);
+    member(&mut d).continuous = true;
+    let commands = apply_commands(&app, &d).unwrap();
+    run_all(&mut app, commands);
+    assert_eq!(body_names(&app).len(), 1, "one member along the whole path");
+}

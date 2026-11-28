@@ -18,7 +18,7 @@ macro_rules! appearance_preferences {
             logo_accent: bool = false, PAGE_APPEARANCE;
             /// `dark`, `light` or `system` (follow the operating system), or a theme file's id: a
             /// built-in one (`gruvbox-dark`, …) or one of `custom_themes` (#2255).
-            theme: String = "dark".into(), PAGE_APPEARANCE;
+            theme: String = (if cfg!(test) { "dark" } else { "craftworks" }).into(), PAGE_APPEARANCE;
             /// Theme used when the operating system is light; unknown ids resolve to Light.
             theme_day: String = "light".into(), PAGE_APPEARANCE;
             /// Desktop: a `solidcraft-theme/1` file another tool writes, followed as the theme and

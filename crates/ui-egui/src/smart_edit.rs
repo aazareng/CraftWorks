@@ -41,6 +41,15 @@ fn step(app: &mut SolveApp) -> Result<(), String> {
             feature(app, *id, None);
             Ok(())
         }
+        // A finished sketch picked in the view (a region, a line or a point of it): that sketch, in
+        // its part's placement when the part is not the active one.
+        [Sel::Profile { sketch, .. } | Sel::ExternalSketchCurve { sketch, .. } | Sel::ExternalSketchPoint { sketch, .. } | Sel::PlacedSketchPoint { sketch, .. }] => {
+            let s = &app.session;
+            let component = s.doc.feature(*sketch).map(|f| f.component).ok_or("the sketch is gone")?;
+            let placement = (component != s.active_component && component != 0).then(|| (component, s.doc.first_path(component)));
+            feature(app, *sketch, placement);
+            Ok(())
+        }
         [Sel::Plane { .. }] => {
             app.start("sketch.create");
             Ok(())
@@ -54,7 +63,7 @@ fn step(app: &mut SolveApp) -> Result<(), String> {
             crate::edit_in_place::open(app, component, Some(path.clone()));
             Ok(())
         }
-        [_] => Err("Smart Edit takes a face, a feature, a plane or a part".into()),
+        [_] => Err("Smart Edit takes a face, an edge, a feature, a sketch, a plane or a part".into()),
         _ => Err("Smart Edit takes one pick".into()),
     }
 }

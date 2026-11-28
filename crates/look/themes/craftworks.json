@@ -1,11 +1,11 @@
 {
   "order": 5,
-  "provenance": "Original CraftWorks theme: light, cool greys, a grey-blue view fading to white",
+  "provenance": "Original CraftWorks theme: light greys, a grey view fading to white, red accents",
   "base": "light",
   "accepts_accent": true,
   "colors": {
-    "accent": "#007aff",
-    "accent_soft": "#dcecff",
+    "accent": "#c0392b",
+    "accent_soft": "#f6dcd9",
     "agent_busy": "#329ade",
     "agent_ok": "#299b45",
     "app_bar": "#dcdcdc",
@@ -16,7 +16,7 @@
     "app_bar_icon": [
       "#48484a",
       "#8e8e93",
-      "#007aff"
+      "#c0392b"
     ],
     "app_bar_separator": "#b4b4b8",
     "app_bar_tab_active": "#f4f4f4",
@@ -33,7 +33,7 @@
     "border": "#c6c6c8",
     "box_crossing": "#39a75b",
     "box_window": "#007aff",
-    "chip": "#007aff",
+    "chip": "#c0392b",
     "construction_geom": "#a06f28",
     "construction_plane": "#efd3a146",
     "continuity": [
@@ -123,9 +123,9 @@
     "icons.warning": "#f5c437",
     "interference": "#ed443b",
     "logo": [
-      "#85b9ef",
-      "#4096e9",
-      "#2b71be"
+      "#ef9a8f",
+      "#d6392b",
+      "#9e2318"
     ],
     "manipulator": "#007aff",
     "mesh_accent": "#937717",
@@ -188,8 +188,8 @@
     "timeline_item_error": "#f8dedb",
     "timeline_marker": "#63636b",
     "toolbar": "#ececec",
-    "viewport_bottom": "#f7f9fb",
-    "viewport_top": "#ccd5e1",
+    "viewport_bottom": "#fbfbfc",
+    "viewport_top": "#d9dce0",
     "warning": "#ad7400"
   },
   "format": "solidcraft-theme/1",

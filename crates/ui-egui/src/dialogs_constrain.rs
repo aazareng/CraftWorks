@@ -129,6 +129,9 @@ struct Refs {
     shapes: [RefShape; 2],
     parts: [u64; 2],
     params: Option<[Value; 2]>,
+    /// The two face the same way now: Coincident keeps them so (aligned, Flush), else face to face
+    /// (Mate), whichever turns the part least; Flip switches it.
+    aligned: bool,
 }
 
 /// The references: the picks, or while a loaded constraint's picks are unchanged, its own saved
@@ -137,10 +140,16 @@ struct Refs {
 fn refs(app: &SolveApp, f: &ConstrainForm, inputs: &[SelInput]) -> Option<Refs> {
     if let Some(id) = editing(f, inputs) {
         let j = app.session.doc.assembly.joints.iter().find(|j| j.id == id)?;
-        return Some(Refs { shapes: [RefShape::of(&j.a.snap), RefShape::of(&j.b.snap)], parts: [j.a.part(), j.b.part()], params: None });
+        let st = app.session.model.state();
+        let aligned = match (app.session.doc.origin_world(&st, &j.a), app.session.doc.origin_world(&st, &j.b)) {
+            (Ok(a), Ok(b)) => (0..3).map(|i| a[2][i] * b[2][i]).sum::<f64>() > 0.0,
+            _ => j.constraint == Some(Constraint::Flush),
+        };
+        return Some(Refs { shapes: [RefShape::of(&j.a.snap), RefShape::of(&j.b.snap)], parts: [j.a.part(), j.b.part()], params: None, aligned });
     }
     let [(_, a), (_, b)] = picks(app, inputs)?;
-    Some(Refs { shapes: [shape(&a), shape(&b)], parts: [part_of(&a), part_of(&b)], params: Some([a.param, b.param]) })
+    let aligned = (0..3).map(|i| [a.z.x, a.z.y, a.z.z][i] * [b.z.x, b.z.y, b.z.z][i]).sum::<f64>() > 0.0;
+    Some(Refs { shapes: [shape(&a), shape(&b)], parts: [part_of(&a), part_of(&b)], params: Some([a.param, b.param]), aligned })
 }
 
 /// The part a snap is on: the placement it names (a datum plane's or axis's as well as a face's;
@@ -211,7 +220,8 @@ fn load(app: &SolveApp, f: &mut ConstrainForm, inputs: &mut [SelInput], active: 
         input.items = side.iter().cloned().collect();
     }
     *active = 0;
-    f.rule = j.constraint;
+    // Coincident is one rule here: an aligned one (Flush) shows as Coincident too.
+    f.rule = j.constraint.map(|c| if c == Constraint::Flush { Constraint::Mate } else { c });
     // A tangent's gap is its offset's expression; any other rule's, its offset.
     f.offset = j.exprs.offset.clone().unwrap_or_else(|| format!("{} mm", crate::dialogs_coupling::trim(j.offset)));
     f.angle = j.exprs.angle.clone().unwrap_or_else(|| format!("{} deg", crate::dialogs_coupling::trim(j.angle.to_degrees())));
@@ -232,7 +242,7 @@ fn editing(f: &ConstrainForm, inputs: &[SelInput]) -> Option<u64> {
 pub fn rows(app: &mut SolveApp, ui: &mut egui::Ui, f: &mut ConstrainForm, inputs: &mut [SelInput], active: &mut usize) -> bool {
     let mut enter = false;
     let now = refs(app, f, inputs);
-    let fit = now.as_ref().map(|r| Constraint::fitting(r.shapes[0], r.shapes[1])).unwrap_or_default();
+    let fit = now.as_ref().map(|r| offered(r.shapes[0], r.shapes[1])).unwrap_or_default();
     if fit.is_empty() {
         status_line(ui, solidcraft_ui_text::tr("constrain.pick_hint"), StatusTone::Dim);
     } else {
@@ -324,9 +334,17 @@ pub fn rows(app: &mut SolveApp, ui: &mut egui::Ui, f: &mut ConstrainForm, inputs
 pub fn commands(app: &SolveApp, f: &ConstrainForm, inputs: &[SelInput]) -> Result<Vec<(String, Value)>, String> {
     let r = refs(app, f, inputs).ok_or_else(|| solidcraft_ui_text::tr("constrain.pick_hint").to_string())?;
     // The rule chosen, or the likeliest the picks fit (as the Type row shows before it is drawn).
-    let fit = Constraint::fitting(r.shapes[0], r.shapes[1]);
+    let fit = offered(r.shapes[0], r.shapes[1]);
     let rule = f.rule.filter(|c| fit.contains(c)).or(fit.first().copied());
     let rule = rule.ok_or_else(|| solidcraft_ui_text::tr("constrain.none_fit").to_string())?;
+    // Coincident: a Coincident being edited keeps the way it faces (only Flip changes it); a new one,
+    // or another rule made Coincident, is face to face, or aligned when the two face the same way now.
+    let was = editing(f, inputs).and_then(|id| app.session.doc.assembly.joints.iter().find(|j| j.id == id)).and_then(|j| j.constraint);
+    let rule = match (rule, was) {
+        (Constraint::Mate, Some(kept @ (Constraint::Mate | Constraint::Flush))) => kept,
+        (Constraint::Mate, _) if r.aligned => Constraint::Flush,
+        _ => rule,
+    };
     let mut p = match (editing(f, inputs), r.params) {
         // A changed rule names its type; an unchanged one doesn't, as a new type sets the facing
         // again from the rule (a flipped mate whose gap is edited stays flipped).
@@ -352,3 +370,14 @@ pub fn commands(app: &SolveApp, f: &ConstrainForm, inputs: &[SelInput]) -> Resul
 #[cfg(test)]
 #[path = "dialogs_constrain_tests.rs"]
 mod tests;
+
+/// The rules offered for references of shapes `a` and `b`: those they fit, with Mate and Flush as
+/// one rule, Coincident (shown as Mate), as SolidWorks has it; which way it faces comes from how
+/// the two face now, and Flip.
+fn offered(a: RefShape, b: RefShape) -> Vec<Constraint> {
+    let mut fit = Constraint::fitting(a, b);
+    if fit.contains(&Constraint::Mate) {
+        fit.retain(|c| *c != Constraint::Flush);
+    }
+    fit
+}

@@ -325,12 +325,41 @@ fn member_paths(ss: &SolvedSketch, ids: &[String], continuous: bool) -> Result<V
     if !continuous {
         return Ok(pieces.into_iter().map(|p| vec![p]).collect());
     }
+    // In path order whatever the pick order (a whole sketch picked, curves picked out of turn).
+    let mut pieces = in_path_order(pieces);
     let mut geometry: Vec<_> = pieces.iter().map(|p| p.geometry).collect();
     kernel::orient_stock(&mut geometry).map_err(|e| path_error(&pieces, e))?;
     for (p, geometry) in pieces.iter_mut().zip(geometry) {
         p.geometry = geometry;
     }
     Ok(vec![pieces])
+}
+
+/// `pieces` laid end to end along their path: from an end that meets no other piece, each next
+/// piece the one with an end at the last one's free end (either way round; `orient_stock` turns
+/// them after). Pieces that are not one unbranched open path come back in the order given, so the
+/// path check names the one that does not connect.
+fn in_path_order(pieces: Vec<Piece>) -> Vec<Piece> {
+    if pieces.len() < 3 {
+        return pieces;
+    }
+    let ends = |p: &Piece| [p.geometry.a, p.geometry.b];
+    let size = pieces.iter().flat_map(|p| ends(p)).map(|v| v.x.abs().max(v.y.abs()).max(v.z.abs())).fold(1.0, f64::max);
+    let tol = size * 1e-7;
+    let meets = |a: Vec3, b: Vec3| (a - b).len() <= tol;
+    // How many other pieces touch an end: a path's own ends touch none.
+    let touching = |i: usize, at: Vec3| pieces.iter().enumerate().filter(|(j, q)| *j != i && ends(q).iter().any(|e| meets(*e, at))).count();
+    let Some(start) = (0..pieces.len()).find(|i| ends(&pieces[*i]).iter().any(|e| touching(*i, *e) == 0)) else { return pieces };
+    let mut order = vec![start];
+    let mut free = ends(&pieces[start]).into_iter().find(|e| touching(start, *e) > 0).unwrap_or(pieces[start].geometry.b);
+    while order.len() < pieces.len() {
+        let next: Vec<usize> = (0..pieces.len()).filter(|j| !order.contains(j) && ends(&pieces[*j]).iter().any(|e| meets(*e, free))).collect();
+        let [j] = next.as_slice() else { return pieces };
+        free = ends(&pieces[*j]).into_iter().find(|e| !meets(*e, free)).unwrap_or(pieces[*j].geometry.b);
+        order.push(*j);
+    }
+    let mut slots: Vec<Option<Piece>> = pieces.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|i| slots.get_mut(i).and_then(Option::take)).collect()
 }
 
 /// Drawn straight lines with a length. Splines are never classified from display samples.
