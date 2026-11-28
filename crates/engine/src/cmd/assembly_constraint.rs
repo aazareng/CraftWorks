@@ -98,6 +98,8 @@ fn needs(c: Constraint) -> &'static str {
         Constraint::Parallel | Constraint::Perpendicular | Constraint::Angle => "two faces, edges or axes (a point has no direction)",
         Constraint::Tangent => "a planar face and a round face",
         Constraint::PointOnAxis => "a round face or edge (its axis) or an axis, and a point",
+        Constraint::Centre => "two points, or a point and a round edge or face (its centre)",
+        Constraint::Align => "two planes or planar faces (an origin plane: the part's origin and axes)",
     }
 }
 

@@ -177,3 +177,116 @@ fn distance_takes_its_value_from_the_bar() {
     assert!((j.offset + before).abs() < 1e-6, "{} after {before}", j.offset);
     assert_eq!(h.app.menu.constrain.open.as_ref().and_then(|b| b.made.as_ref()).map(|m| m.value.as_str()), Some("-25 mm"));
 }
+
+fn occurrence(h: &Harness, name: &str) -> u64 {
+    h.app.session.doc.occurrences.iter().find(|o| o.name == name).unwrap().id
+}
+
+fn origin(occurrence: u64) -> Sel {
+    Sel::ConstructionPoint { name: solidcraft_engine::origins::key(&[occurrence], "O") }
+}
+
+/// The two parts' origin points: Align comes first, and lays the block's origin and axes exactly
+/// on the plate's, however it was moved and turned.
+#[test]
+fn two_origins_offer_align_first_and_it_lays_one_part_on_the_other() {
+    let mut h = plate_and_block();
+    let (plate, block) = (occurrence(&h, "Plate:1"), occurrence(&h, "Block:1"));
+    h.app.run("occurrence.move", json!({"occurrence": block, "translate": [15, -7, 3]})).unwrap();
+    h.app.run("occurrence.move", json!({"occurrence": block, "axis": [0, 0, 1], "angle": 0.5})).unwrap();
+    h.frames(2);
+    h.app.session.selection = vec![origin(plate), origin(block)];
+    h.frames(2);
+    let r = rules(&h);
+    assert_eq!(r.first(), Some(&Constraint::Align), "{r:?}");
+    assert!(r.contains(&Constraint::Centre), "the origins can also just meet: {r:?}");
+    let label = crate::dialogs_constrain::label(Constraint::Align);
+    h.step(&json!({"click": {"handle": format!("dialog:quick_constrain:{label}")}})).unwrap();
+    h.frames(3);
+    assert_eq!(h.app.session.doc.assembly.joints.first().and_then(|j| j.constraint), Some(Constraint::Align));
+    let (a, b) = (h.app.session.occurrence_placement(&[plate]).unwrap().world, h.app.session.occurrence_placement(&[block]).unwrap().world);
+    for i in 0..4 {
+        for k in 0..3 {
+            assert!((a[i][k] - b[i][k]).abs() < 1e-6, "the frames are one: {a:?} / {b:?}");
+        }
+    }
+}
+
+/// A part's origin and the rim of a hole in another part: Centre comes first and puts the origin
+/// on the hole's centre; with the hole's wall instead, Point on axis comes first.
+#[test]
+fn an_origin_and_a_holes_rim_offer_centre_first() {
+    use solidcraft_engine::geom::prelude::*;
+    let mut s = Session::default();
+    let mut run = |id: &str, p: Value| s.execute(id, &p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    run("component.create", json!({"name": "Plate"}));
+    run("solid.box", json!({"length": 100, "width": 100, "height": 10}));
+    run("solid.hole", json!({"position": [50, 50, 10], "diameter": 10}));
+    run("component.activate", json!({"component": "root"}));
+    run("component.create", json!({"name": "Block"}));
+    run("solid.box", json!({"length": 20, "width": 20, "height": 20, "corner": [30, 40, 50]}));
+    run("component.activate", json!({"component": "root"}));
+    run("occurrence.ground", json!({"occurrence": "Plate:1", "grounded": true}));
+    drop(run);
+    let mut h = Harness::new();
+    *h.app = SolveApp::new(s, Services::default());
+    h.app.home.open = false;
+    h.frames(3);
+    let c = h.app.viewport.rect.expect("a view").center();
+    h.step(&json!({"move": [c.x, c.y]})).unwrap();
+    let block = occurrence(&h, "Block:1");
+    // The rim where the hole meets the plate's top.
+    let p = Vec3::new(55.0, 50.0, 10.0);
+    let st = h.app.session.world_state().unwrap();
+    let (body, index) = st
+        .bodies
+        .iter()
+        .find_map(|b| b.mesh().edges.iter().position(|e| e.windows(2).any(|w| p.dist_to_segment(w[0], w[1]) < 0.05)).map(|i| (b.name.clone(), i)))
+        .expect("the rim");
+    drop(st);
+    h.app.session.selection = vec![origin(block), Sel::Edge { body, index, point: p }];
+    h.frames(2);
+    let r = rules(&h);
+    assert_eq!(r.first(), Some(&Constraint::Centre), "{r:?}");
+    let label = crate::dialogs_constrain::label(Constraint::Centre);
+    h.step(&json!({"click": {"handle": format!("dialog:quick_constrain:{label}")}})).unwrap();
+    h.frames(3);
+    let at = placed(&h, "Block:1", Vec3::ZERO);
+    assert!(at.dist(Vec3::new(50.0, 50.0, 10.0)) < 1e-6, "the block's origin on the hole's centre: {at:?}");
+}
+
+/// The block tipped a few degrees off the plate: Parallel (and Mate, Flush) between faces that
+/// nearly face the same way (or nearly face each other) straightens it by those few degrees only,
+/// never turning it over.
+#[test]
+fn rules_on_nearly_parallel_faces_move_the_part_the_least() {
+    use solidcraft_engine::geom::prelude::*;
+    let tip = 0.1; // about 6 degrees about X
+    // (rule, the plate's face, the block's face (local), whether they face the same way)
+    for (rule, plate_face, block_face, same) in [
+        (Constraint::Parallel, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 70.0), true),
+        (Constraint::Parallel, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 50.0), false),
+        (Constraint::Flush, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 70.0), true),
+        (Constraint::Mate, Vec3::new(5.0, 5.0, 10.0), Vec3::new(40.0, 50.0, 50.0), false),
+    ] {
+        let mut h = plate_and_block();
+        let block = occurrence(&h, "Block:1");
+        h.app.run("occurrence.move", json!({"occurrence": block, "axis": [1, 0, 0], "angle": tip, "origin": [40, 50, 60]})).unwrap();
+        h.frames(2);
+        let before = h.app.session.occurrence_placement(&[block]).unwrap().world;
+        let at = solidcraft_engine::doc::apply_point(&before, block_face);
+        h.app.session.selection = vec![face(&h.app, plate_face), face(&h.app, at)];
+        h.frames(2);
+        assert!(rules(&h).contains(&rule), "{rule:?} offered ({same}): {:?}", rules(&h));
+        let label = crate::dialogs_constrain::label(rule);
+        h.step(&json!({"click": {"handle": format!("dialog:quick_constrain:{label}")}})).unwrap();
+        h.frames(3);
+        let after = h.app.session.occurrence_placement(&[block]).unwrap().world;
+        // The block's own up (its z axis) before and after: a few degrees apart, not turned over.
+        let (zb, za) = (Vec3::new(before[2][0], before[2][1], before[2][2]), Vec3::new(after[2][0], after[2][1], after[2][2]));
+        let turned = zb.dot(za).clamp(-1.0, 1.0).acos();
+        assert!(turned < tip + 0.02, "{rule:?} ({same}): turned {:.1} deg, not just the {:.1} deg tip", turned.to_degrees(), tip.to_degrees());
+        // And it ends level.
+        assert!(za.z > 1.0 - 1e-6, "{rule:?} ({same}): level after: {za:?}");
+    }
+}

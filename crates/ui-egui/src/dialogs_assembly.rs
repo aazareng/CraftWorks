@@ -1112,6 +1112,18 @@ pub fn snap_of(s: &Session, sel: &Sel) -> Option<SnapPt> {
             let z = solidcraft_engine::doc::apply_vector(&t, local_dir).normalized().unwrap_or(Vec3::Z);
             ("", SnapPt { at, z, kind: SnapKind::EdgeMid, param: json!({"occurrence": occ, "axis": axis_name}) })
         }
+        // A placed part's origin point (`o:<ids>/origin/O`): where its placement puts the origin, on
+        // the placement in the assembly shown.
+        Sel::ConstructionPoint { name }
+            if solidcraft_engine::origins::item(name).is_some_and(|(path, item)| item == "O" && !path.is_empty()) =>
+        {
+            let (path, _) = solidcraft_engine::origins::item(name)?;
+            let occ = *path.first()?;
+            let placed = s.occurrence_placement(&path).ok()?;
+            let at = solidcraft_engine::doc::apply_point(&placed.world, Vec3::ZERO);
+            let z = solidcraft_engine::doc::apply_vector(&placed.world, Vec3::Z).normalized().unwrap_or(Vec3::Z);
+            ("", SnapPt { at, z, kind: SnapKind::Vertex, param: json!({"occurrence": occ, "point": pt(at), "z": pt(z)}) })
+        }
         Sel::ConstructionPoint { name } => {
             let c = model_st.construct.iter().find(|c| c.name == *name)?;
             let p = match &c.geom {

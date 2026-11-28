@@ -549,7 +549,7 @@ fn strictness(c: Constraint) -> u8 {
     match c {
         Constraint::Parallel | Constraint::Perpendicular | Constraint::Angle => 1,
         Constraint::Distance | Constraint::Concentric | Constraint::Tangent | Constraint::PointOnAxis => 2,
-        Constraint::Mate | Constraint::Flush | Constraint::Insert => 3,
+        Constraint::Mate | Constraint::Flush | Constraint::Insert | Constraint::Centre | Constraint::Align => 3,
     }
 }
 

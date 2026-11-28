@@ -630,11 +630,16 @@ pub enum Constraint {
     Tangent,
     /// A point on an axis (point on line).
     PointOnAxis,
+    /// Two points (or a point and a circle's centre) at one point (ball): B only turns about it.
+    Centre,
+    /// Two frames as one, origins and axes together (rigid): the parts sit exactly on each other.
+    Align,
 }
 
 impl Constraint {
-    /// Every rule, the likeliest first for a pair of references (see [`Constraint::fitting`]).
-    pub const ALL: [Constraint; 10] = [
+    /// Every rule offered for a pair of references, the likeliest first (see [`Constraint::fitting`]).
+    /// Not Align, which any two planes fit: it is offered only for two parts' origins.
+    pub const ALL: [Constraint; 11] = [
         Constraint::Mate,
         Constraint::Flush,
         Constraint::Concentric,
@@ -645,6 +650,7 @@ impl Constraint {
         Constraint::Parallel,
         Constraint::Perpendicular,
         Constraint::Angle,
+        Constraint::Centre,
     ];
 
     /// The rule's command name (`mate`, `point_on_axis`).
@@ -660,6 +666,8 @@ impl Constraint {
             Constraint::Angle => "angle",
             Constraint::Tangent => "tangent",
             Constraint::PointOnAxis => "point_on_axis",
+            Constraint::Centre => "centre",
+            Constraint::Align => "align",
         }
     }
 
@@ -699,6 +707,10 @@ impl Constraint {
             (Constraint::Angle, ..) if directed => fixed(JointKind::Angle, false),
             (Constraint::Tangent, ..) => onto(JointKind::LineOnPlane, &|s| s == Plane, &|s| s == Round),
             (Constraint::PointOnAxis, ..) => onto(JointKind::PointOnLine, &axial, &spot),
+            // Two points (or circle centres) at one point: B turns about it freely (ball).
+            (Constraint::Centre, ..) if matches!(a, Point | Round) && matches!(b, Point | Round) => facing(JointKind::Ball),
+            // Two frames (an origin plane, a planar face) made one, B's axes along A's: nothing moves.
+            (Constraint::Align, Plane, Plane) => fixed(JointKind::Rigid, false),
             _ => None,
         }
     }
@@ -714,6 +726,8 @@ impl Constraint {
         match key.as_str() {
             "coincident" => Some(Constraint::Mate),
             "axis" => Some(Constraint::Concentric),
+            // Not in `ALL` (not offered for any two planes), but a rule all the same.
+            "align" => Some(Constraint::Align),
             _ => Constraint::ALL.into_iter().find(|c| c.name().replace('_', "") == key),
         }
     }

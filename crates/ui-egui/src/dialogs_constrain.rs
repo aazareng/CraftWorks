@@ -77,6 +77,8 @@ pub(crate) fn label(c: Constraint) -> &'static str {
         Constraint::Angle => "constrain.rule_angle",
         Constraint::Tangent => "constrain.rule_tangent",
         Constraint::PointOnAxis => "constrain.rule_point_on_axis",
+        Constraint::Centre => "constrain.rule_centre",
+        Constraint::Align => "constrain.rule_align",
     })
 }
 
@@ -93,6 +95,8 @@ pub(crate) fn rule_icon(c: Constraint) -> &'static str {
         Constraint::Angle => "constraint_angle",
         Constraint::Tangent => "constraint_tangent",
         Constraint::PointOnAxis => "constraint_point_on_axis",
+        Constraint::Centre => "point",
+        Constraint::Align => "component",
     }
 }
 

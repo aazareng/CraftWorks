@@ -52,7 +52,8 @@ struct Pick {
 /// What the picks make.
 enum Picks {
     /// Two picks on two parts, in the order picked (the first held, the second moved).
-    Pair { params: [Value; 2] },
+    /// `frames`: when both are a part's origin point, the parts' origin frames, for Align.
+    Pair { params: [Value; 2], frames: Option<[Value; 2]> },
     /// Two flat faces on each of two parts: the first part's, then the second's.
     Width { a: [Pick; 2], b: [Pick; 2] },
     /// The face that stays (on the part the plane is on), the face that moves, and the plane.
@@ -132,7 +133,32 @@ fn ranked(a: &SnapPt, b: &SnapPt, sa: RefShape, sb: RefShape) -> Vec<Constraint>
     {
         rules.swap(m, f);
     }
+    // A point and something round: on a round edge, likeliest at its centre; on a cylinder's face,
+    // along its axis.
+    if let Some(round) = match (sa, sb) {
+        (RefShape::Point, RefShape::Round) => Some(b),
+        (RefShape::Round, RefShape::Point) => Some(a),
+        _ => None,
+    } {
+        // A round edge's reference carries its axis (`z`); a cylinder face's only its circle.
+        let first = if round.param.get("z").is_some() { Constraint::Centre } else { Constraint::PointOnAxis };
+        if let Some(i) = rules.iter().position(|c| *c == first) {
+            let c = rules.remove(i);
+            rules.insert(0, c);
+        }
+    }
     rules
+}
+
+/// A placed part's origin point picked (`o:<id>/origin/O`, the part placed in the assembly shown):
+/// the reference to that part's origin frame, its XY plane, whose origin and axes are the part's.
+fn origin_frame(sel: &Sel) -> Option<Value> {
+    let Sel::ConstructionPoint { name } = sel else { return None };
+    let (path, item) = solidcraft_engine::origins::item(name)?;
+    match (item, path.as_slice()) {
+        ("O", [occurrence]) => Some(json!({"occurrence": occurrence, "plane": "XY"})),
+        _ => None,
+    }
 }
 
 /// Two decimals at most, with no trailing zeros.
@@ -210,7 +236,7 @@ fn bar_for(app: &SolveApp, at: Pos2) -> Option<Bar> {
     let picks: Vec<Pick> = sels.iter().map(|s| pick(app, s)).collect::<Option<_>>()?;
     let mut bar = Bar {
         at: at + vec2(OFFSET, OFFSET),
-        picks: Picks::Pair { params: [Value::Null, Value::Null] },
+        picks: Picks::Pair { params: [Value::Null, Value::Null], frames: None },
         rules: Vec::new(),
         chosen: None,
         offset: "0 mm".into(),
@@ -233,7 +259,15 @@ fn bar_for(app: &SolveApp, at: Pos2) -> Option<Bar> {
             let turned = a.snap.z.dot(b.snap.z).clamp(-1.0, 1.0).acos().to_degrees();
             bar.offset = format!("{} mm", short(if gap.is_finite() { gap } else { 0.0 }));
             bar.angle = format!("{} deg", short(if turned.is_finite() { turned } else { 90.0 }));
-            bar.picks = Picks::Pair { params: [a.snap.param.clone(), b.snap.param.clone()] };
+            // Two parts' origin points: Align first, their origin frames made one (origins and axes).
+            let frames = match (origin_frame(&sels[0]), origin_frame(&sels[1])) {
+                (Some(fa), Some(fb)) => {
+                    bar.rules.insert(0, Rule::Constraint(Constraint::Align));
+                    Some([fa, fb])
+                }
+                _ => None,
+            };
+            bar.picks = Picks::Pair { params: [a.snap.param.clone(), b.snap.param.clone()], frames };
         }
         [_, _, _] => {
             bar.picks = symmetric(app, &sels, &picks)?;
@@ -258,7 +292,7 @@ pub(crate) fn offer_made(app: &mut SolveApp, name: String, rule: Constraint, val
     let rule = Rule::Constraint(rule);
     app.menu.constrain.open = Some(Bar {
         at: at + vec2(OFFSET, OFFSET),
-        picks: Picks::Pair { params: [Value::Null, Value::Null] },
+        picks: Picks::Pair { params: [Value::Null, Value::Null], frames: None },
         rules: Vec::new(),
         chosen: None,
         offset: "0 mm".into(),
@@ -483,7 +517,12 @@ fn changed(app: &mut SolveApp, bar: &mut Bar, change: Change) -> Result<bool, St
 /// that keeps it.
 fn apply(app: &mut SolveApp, bar: &Bar, rule: Rule) -> Result<String, String> {
     match (&bar.picks, rule) {
-        (Picks::Pair { params: [a, b] }, Rule::Constraint(c)) => {
+        (Picks::Pair { params: [a, b], frames }, Rule::Constraint(c)) => {
+            // Align on two origins: the parts' origin frames (their XY planes), not the points.
+            let (a, b) = match (c, frames) {
+                (Constraint::Align, Some([fa, fb])) => (fa, fb),
+                _ => (a, b),
+            };
             let mut p = json!({"type": c.name(), "a": a, "b": b});
             if bar.flip {
                 p["flip"] = json!(true);

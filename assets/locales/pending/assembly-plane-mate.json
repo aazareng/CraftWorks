@@ -5,6 +5,8 @@
     "cmd.ui.ortho": "Ortho",
     "cmd.ui.plane_mate": "Plane Mate",
     "cmd.ui.shortcut_bar": "Shortcut Bar",
-    "cmd.ui.smart_edit": "Smart Edit"
+    "cmd.ui.smart_edit": "Smart Edit",
+    "constrain.rule_align": "Align",
+    "constrain.rule_centre": "Centre"
   }
 }
