@@ -8051,3 +8051,14 @@ mod tests {
         assert_eq!((h.app.session.doc.features.len(), h.app.session.doc.marker), (features, None), "Cancel puts the history back");
     }
 }
+
+/// CraftWorks: every open design in tab order, with whether it is the one shown: (its tab's name,
+/// its file when saved, shown), with the tab's index for [`switch`].
+pub(crate) fn open_designs(app: &SolveApp) -> Vec<(usize, String, Option<String>, bool)> {
+    (0..app.docs.slots.len())
+        .filter_map(|i| {
+            let session = if i == app.docs.active { Some(&app.session) } else { app.docs.slots.get(i).and_then(Option::as_ref).map(|s| &s.session) }?;
+            Some((i, tab_name(app, session), session.path.clone(), i == app.docs.active))
+        })
+        .collect()
+}

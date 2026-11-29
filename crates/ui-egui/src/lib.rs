@@ -96,6 +96,7 @@ mod dock_dialog_ui_tests;
 pub mod documents;
 pub mod drag_extrude;
 pub mod drag_snap;
+pub(crate) mod doc_switcher;
 pub(crate) mod drill;
 pub mod fork;
 pub mod easyprint_ui;
@@ -957,6 +958,8 @@ pub struct SolveApp {
     pub(crate) smart_edit_follow: Option<smart_edit::Follow>,
     /// The steps Drill Up made, for Drill Down to retrace.
     pub(crate) drill: drill::Trail,
+    /// CraftWorks: the window switcher (Ctrl+Tab) and Recent Documents (Ctrl+R).
+    pub(crate) doc_switcher: doc_switcher::DocSwitcher,
     /// The feature being reopened from a click and where, until its dialog opens (UI state only).
     edit_anchor_hint: Option<(u64, solidcore_record::Vec3)>,
     /// The open feature window's check of what its material does (#6901).
@@ -1378,6 +1381,7 @@ impl SolveApp {
             smart_edit_last: None,
             smart_edit_follow: None,
             drill: Default::default(),
+            doc_switcher: Default::default(),
             edit_anchor_hint: None,
             op_check: op_auto::OpCheck::default(),
             deferred: None,
@@ -2834,6 +2838,15 @@ impl SolveApp {
         }
         // Smart Edit opens the editor the pick most likely wants.
         // Rebuild (Ctrl+B): keep dragged positions and solve the mates again, as SolidWorks does.
+        // The window switcher with pictures (Ctrl+Tab), and Recent Documents (Ctrl+R).
+        if fork::DOC_SWITCHER && (id == "view.next_tab" || id == "view.previous_tab") {
+            doc_switcher::step(self, if id == "view.next_tab" { 1 } else { -1 });
+            return;
+        }
+        if id == "ui.recent" {
+            doc_switcher::toggle_recent(self);
+            return;
+        }
         if id == "ui.rebuild" {
             if self.session.has_uncaptured_positions() {
                 let _ = self.run("component.capture_position", serde_json::json!({}));
@@ -4158,7 +4171,7 @@ impl SolveApp {
         v.extend(agent_chat::hovered_chip(self).iter().cloned());
         v.extend(agent_chat::model_changes_targets(self));
         v.extend(sketch_text::highlighted(self));
-        v.extend(sketch_text_move::highlighted(self));
+        v.extend(sketch_text_move::highlighted(self));
         v
     }
 

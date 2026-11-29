@@ -2221,3 +2221,11 @@ mod tests {
         assert_eq!(h.app.session.doc.units, "in");
     }
 }
+
+/// CraftWorks: the picture of design `key` (its file path) for the window switcher and Recent
+/// Documents, asked for the first time and taken in as the start page takes its pictures.
+pub(crate) fn picture_art(app: &mut SolveApp, ctx: &egui::Context, key: &str) -> Option<crate::ui_kit::PreviewArt> {
+    want(&mut app.home, key);
+    poll(app, ctx);
+    texture(app.home.thumbs.get(key).and_then(Option::as_ref))
+}

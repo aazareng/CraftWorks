@@ -18,3 +18,7 @@ pub const SOLIDCRAFT_TICKETS: bool = cfg!(test);
 /// Parts dragged stay where they were dragged, as in SolidWorks: the Capture Position question
 /// is answered "capture" by itself (Undo still takes a drag back). SolidCraft's tests keep asking.
 pub const AUTO_CAPTURE: bool = !cfg!(test);
+
+/// Ctrl+Tab opens the window switcher with pictures (`doc_switcher`), as SolidWorks does; in
+/// SolidCraft's tests it steps the tab at once, as SolidCraft does.
+pub const DOC_SWITCHER: bool = !cfg!(test);

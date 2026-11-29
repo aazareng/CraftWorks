@@ -94,6 +94,14 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&SMART_EDIT_CONTRACT)
         .output(crate::schema::output_schema_for::<crate::schema::edit::SmartEditResult>)
         .params("Edit what the app has picked: in a sketch, finish it; a face, the sketch (else the dialog) of the feature that made it; a feature, its sketch or dialog; a plane, a new sketch on it; a part, Edit in Place; nothing, the sketch edited last (or a new one on the plane facing the screen). Headless calls are refused; use sketch.edit and timeline.edit"),
+    CommandSpec::new("ui.recent", "Recent Documents", crate::checked!("ui.recent", recent))
+        .icon("open")
+        .key("Ctrl+R")
+        .noundo()
+        .doc_only()
+        .contract(&RECENT_CONTRACT)
+        .output(crate::schema::output_schema_for::<crate::schema::edit::RecentResult>)
+        .params("Show the recent designs as pictures, as SolidWorks' Recent Documents: a click opens one; one dragged into the view is inserted, linked, where it is let go. Headless calls are refused; use file.open and component.insert_design"),
     CommandSpec::new("ui.rebuild", "Rebuild", crate::checked!("ui.rebuild", rebuild))
         .icon("refresh")
         .key("Ctrl+B")
@@ -4043,4 +4051,11 @@ const REBUILD_CONTRACT: crate::schema::TypedContract<crate::schema::edit::Rebuil
 /// Rebuild keeps dragged positions and solves the mates: the app runs it in `SolveApp::start`.
 fn rebuild(_s: &mut Session, _p: &Value) -> Result<Value> {
     Err(EngineError::Other("ui.rebuild keeps the app's dragged positions and solves the mates; use component.capture_position and joint.solve in a headless session".into()))
+}
+
+const RECENT_CONTRACT: crate::schema::TypedContract<crate::schema::edit::RecentParams> = crate::schema::TypedContract::new();
+
+/// Recent Documents is the app's popup: the app runs it in `SolveApp::start`.
+fn recent(_s: &mut Session, _p: &Value) -> Result<Value> {
+    Err(EngineError::Other("ui.recent shows the app's recent designs; use file.open and component.insert_design in a headless session".into()))
 }

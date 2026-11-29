@@ -3828,6 +3828,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     crate::quick_menu::watch(app, ctx);
     crate::quick_constrain::show(app, ctx);
     crate::pick_card::show(app, ctx);
+    crate::doc_switcher::show(app, ctx);
     crate::shortcut_bar::show(app, ctx);
     if app.viewport.context_menu.is_none() {
         return;

@@ -2702,3 +2702,12 @@ pub struct RebuildParams {}
 /// Never produced: headless calls are refused.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct RebuildResult {}
+
+/// `ui.recent` takes nothing.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct RecentParams {}
+
+/// Never produced: headless calls are refused.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RecentResult {}
