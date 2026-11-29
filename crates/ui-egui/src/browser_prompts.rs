@@ -11,6 +11,14 @@ pub(crate) fn capture_prompt(app: &mut SolveApp, ctx: &egui::Context) {
     if app.tree.capture_prompt.is_none() {
         return;
     }
+    // CraftWorks: no question; dragged parts stay where they were left, and the waiting command
+    // (or save) goes ahead.
+    if crate::fork::AUTO_CAPTURE {
+        if let Err(e) = crate::browser::answer_capture(app, "capture") {
+            app.set_status(e, true);
+        }
+        return;
+    }
     let n = app.session.uncaptured_position_count();
     let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_capture_prompt"), "capture", solidcraft_ui_text::tr_label("Capture Position"))
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, -80.0))

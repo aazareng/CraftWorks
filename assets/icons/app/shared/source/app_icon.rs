@@ -11,31 +11,43 @@ struct Face {
     to: (P, [u8; 3]),
 }
 
-// CraftWorks' mark: a red "C" with a bevelled upper corner, drawn from the person's own design
-// (LOGO.SC, seen from the back), in units of a 10 by 10 square, y down.
-const FACES: [Face; 3] = [
-    // Top bar, up to the bevel.
+// CraftWorks' mark: the person's own design (LOGO.SC), a block "C" with a bevelled notch, seen
+// isometrically. Its five visible faces, projected, back to front, y down.
+const FACES: [Face; 5] = [
+    // The floor of the notch.
     Face {
-        outline: &[(0.0, 0.0), (10.0, 0.0), (10.0, 2.45), (4.9, 2.45), (4.9, 4.55)],
-        from: ((0.0, 0.0), [244, 44, 34]),
-        to: ((10.0, 4.55), [214, 18, 14]),
+        outline: &[(7.071, 6.171), (14.142, 10.254), (9.329, 13.033), (5.875, 11.039), (3.618, 12.342), (0.0, 10.254)],
+        from: ((7.071, 6.171), [232, 40, 32]),
+        to: ((7.071, 13.033), [205, 24, 20]),
     },
-    // The bevelled left side, in shade.
+    // The notch's inner wall.
     Face {
-        outline: &[(0.0, 0.0), (4.9, 4.55), (4.9, 7.6), (0.0, 7.6)],
-        from: ((0.0, 0.0), [196, 6, 6]),
-        to: ((4.9, 7.6), [150, 0, 0]),
+        outline: &[(9.588, 3.447), (9.588, 1.453), (5.486, 3.821), (5.486, 5.815)],
+        from: ((9.588, 1.453), [150, 0, 0]),
+        to: ((5.486, 5.815), [120, 0, 0]),
     },
-    // Bottom bar.
+    // The top.
     Face {
-        outline: &[(0.0, 7.6), (10.0, 7.6), (10.0, 10.0), (0.0, 10.0)],
-        from: ((0.0, 7.6), [250, 34, 30]),
-        to: ((10.0, 10.0), [220, 16, 14]),
+        outline: &[(7.071, 0.0), (9.588, 1.453), (5.486, 3.821), (12.719, 4.904), (7.071, 8.165), (0.0, 4.082)],
+        from: ((7.071, 0.0), [250, 62, 48]),
+        to: ((7.071, 8.165), [232, 36, 28]),
+    },
+    // The front: the "C".
+    Face {
+        outline: &[(0.0, 10.254), (0.0, 12.247), (7.071, 16.330), (7.071, 8.165), (0.0, 4.082), (0.0, 6.076), (3.618, 8.165), (3.618, 12.342)],
+        from: ((0.0, 4.082), [214, 16, 14]),
+        to: ((7.071, 16.330), [180, 6, 6]),
+    },
+    // The right side.
+    Face {
+        outline: &[(14.142, 12.247), (7.071, 16.330), (7.071, 8.165), (12.719, 4.904), (9.329, 13.033), (14.142, 10.254)],
+        from: ((12.719, 4.904), [160, 0, 0]),
+        to: ((7.071, 16.330), [128, 0, 0]),
     },
 ];
 
 /// The mark's extent: left, top, width, height.
-const BOUNDS: (f32, f32, f32, f32) = (0.0, 0.0, 10.0, 10.0);
+const BOUNDS: (f32, f32, f32, f32) = (0.0, 0.0, 14.142, 16.330);
 
 /// This block is the icon image data
 pub fn rgba(size: usize) -> Result<Vec<u8>, String> {

@@ -2616,6 +2616,17 @@ impl SolveApp {
             return;
         }
         // Smart Edit opens the editor the pick most likely wants.
+        // Rebuild (Ctrl+B): keep dragged positions and solve the mates again, as SolidWorks does.
+        if id == "ui.rebuild" {
+            if self.session.has_uncaptured_positions() {
+                let _ = self.run("component.capture_position", serde_json::json!({}));
+            }
+            match self.run("joint.solve", serde_json::json!({"quiet": true})) {
+                Ok(_) => self.set_status("Rebuilt", false),
+                Err(e) => self.set_status(format!("Rebuild: {e}"), true),
+            }
+            return;
+        }
         if id == "ui.smart_edit" {
             smart_edit::press(self);
             return;
@@ -3828,6 +3839,7 @@ impl SolveApp {
         v.extend(agent_chat::hovered_chip(self).iter().cloned());
         v.extend(sketch_text::highlighted(self));
         v.extend(sketch_text_move::highlighted(self));
+        v.extend(pick_card::lit_references(self));
         v
     }
 

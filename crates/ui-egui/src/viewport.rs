@@ -6779,7 +6779,11 @@ fn hovered_body(app: &SolveApp) -> Option<String> {
 }
 
 fn highlighted_cow(app: &SolveApp) -> std::borrow::Cow<'_, [Sel]> {
-    if app.dialog.is_none() && app.viewport.text_drag.is_none() && crate::agent_chat::hovered_chip(app).is_empty() {
+    if app.dialog.is_none()
+        && app.viewport.text_drag.is_none()
+        && crate::agent_chat::hovered_chip(app).is_empty()
+        && !crate::pick_card::cross_open(app)
+    {
         std::borrow::Cow::Borrowed(&app.session.selection)
     } else {
         std::borrow::Cow::Owned(app.highlighted())

@@ -14,3 +14,7 @@ pub const ISSUE_URL: &str =
 /// Whether reports may go to SolidCraft's ticket server (tickets.solidcraft.io). Off in CraftWorks:
 /// its reports go to [`ISSUE_URL`] instead.
 pub const SOLIDCRAFT_TICKETS: bool = cfg!(test);
+
+/// Parts dragged stay where they were dragged, as in SolidWorks: the Capture Position question
+/// is answered "capture" by itself (Undo still takes a drag back). SolidCraft's tests keep asking.
+pub const AUTO_CAPTURE: bool = !cfg!(test);

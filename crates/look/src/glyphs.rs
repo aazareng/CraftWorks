@@ -119,20 +119,62 @@ pub fn brand_mark(p: &egui::Painter, c: Pos2) {
     brand_mark_styled(p, c, 20.0, solidcraft_theme::Tokens::get().logo, true);
 }
 
-/// CraftWorks' mark, `height` tall about `c`: a "C" with a bevelled upper corner (the app icon's,
-/// `assets/icons/app/shared/source/app_icon.rs`), its bars in the middle colour and the bevelled
-/// side in the dark one, in a 10 by 10 square, y down.
-fn craftworks_mark(p: &egui::Painter, c: Pos2, height: f32, [_, mid, dark]: [Color32; 3]) {
-    let s = height / 10.0;
-    let m = |pts: &[(f32, f32)]| -> Vec<egui::Pos2> { pts.iter().map(|&(x, y)| pos2(c.x + (x - 5.0) * s, c.y + (y - 5.0) * s)).collect() };
-    // egui fills convex shapes only: the top bar is a rectangle and a triangle.
-    let face = |col: Color32, pts: &[(f32, f32)]| {
-        p.add(egui::Shape::convex_polygon(m(pts), col, Stroke::NONE));
-    };
-    face(mid, &[(4.9, 0.0), (10.0, 0.0), (10.0, 2.45), (4.9, 2.45)]);
-    face(mid, &[(0.0, 0.0), (4.9, 0.0), (4.9, 4.55)]);
-    face(dark, &[(0.0, 0.0), (4.9, 4.55), (4.9, 7.6), (0.0, 7.6)]);
-    face(mid, &[(0.0, 7.6), (10.0, 7.6), (10.0, 10.0), (0.0, 10.0)]);
+/// CraftWorks' mark, `height` tall about `c`: the person's block "C" seen isometrically (the app
+/// icon's, `assets/icons/app/shared/source/app_icon.rs`), five faces back to front: the top and the
+/// notch's floor in the light colour, the "C" in the middle one, the sides in the dark one.
+fn craftworks_mark(p: &egui::Painter, c: Pos2, height: f32, [light, mid, dark]: [Color32; 3]) {
+    const W: f32 = 14.142;
+    const H: f32 = 16.330;
+    let s = height / H;
+    let faces: [(Color32, &[(f32, f32)]); 5] = [
+        (light, &[(7.071, 6.171), (14.142, 10.254), (9.329, 13.033), (5.875, 11.039), (3.618, 12.342), (0.0, 10.254)]),
+        (dark, &[(9.588, 3.447), (9.588, 1.453), (5.486, 3.821), (5.486, 5.815)]),
+        (light, &[(7.071, 0.0), (9.588, 1.453), (5.486, 3.821), (12.719, 4.904), (7.071, 8.165), (0.0, 4.082)]),
+        (mid, &[(0.0, 10.254), (0.0, 12.247), (7.071, 16.330), (7.071, 8.165), (0.0, 4.082), (0.0, 6.076), (3.618, 8.165), (3.618, 12.342)]),
+        (dark, &[(14.142, 12.247), (7.071, 16.330), (7.071, 8.165), (12.719, 4.904), (9.329, 13.033), (14.142, 10.254)]),
+    ];
+    for (col, pts) in faces {
+        let pts: Vec<Pos2> = pts.iter().map(|&(x, y)| pos2(c.x + (x - W / 2.0) * s, c.y + (y - H / 2.0) * s)).collect();
+        let mut mesh = egui::Mesh::default();
+        for &v in &pts {
+            mesh.colored_vertex(v, col);
+        }
+        for [a, b, d] in ear_clip(&pts) {
+            mesh.add_triangle(a, b, d);
+        }
+        p.add(egui::Shape::mesh(mesh));
+    }
+}
+
+/// Triangles covering the simple polygon `pts` (concave allowed), as vertex indices: ear clipping.
+fn ear_clip(pts: &[Pos2]) -> Vec<[u32; 3]> {
+    let cross = |o: Pos2, a: Pos2, b: Pos2| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    let area: f32 = (0..pts.len()).map(|i| cross(Pos2::ZERO, pts[i], pts[(i + 1) % pts.len()])).sum();
+    let turn = if area > 0.0 { 1.0 } else { -1.0 };
+    let mut left: Vec<usize> = (0..pts.len()).collect();
+    let mut out = Vec::new();
+    let mut guard = 0;
+    while left.len() > 3 && guard < 1000 {
+        guard += 1;
+        let n = left.len();
+        let ear = (0..n).find(|&i| {
+            let (a, b, d) = (pts[left[(i + n - 1) % n]], pts[left[i]], pts[left[(i + 1) % n]]);
+            if cross(a, b, d) * turn <= 0.0 {
+                return false;
+            }
+            !left.iter().any(|&k| {
+                let q = pts[k];
+                q != a && q != b && q != d && cross(a, b, q) * turn > 0.0 && cross(b, d, q) * turn > 0.0 && cross(d, a, q) * turn > 0.0
+            })
+        });
+        let Some(i) = ear else { break };
+        out.push([left[(i + n - 1) % n] as u32, left[i] as u32, left[(i + 1) % n] as u32]);
+        left.remove(i);
+    }
+    if left.len() == 3 {
+        out.push([left[0] as u32, left[1] as u32, left[2] as u32]);
+    }
+    out
 }
 
 /// The same original mark as a single quiet silhouette, without face seams or outlines.

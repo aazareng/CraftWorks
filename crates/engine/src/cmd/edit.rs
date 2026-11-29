@@ -94,6 +94,14 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&SMART_EDIT_CONTRACT)
         .output(crate::schema::output_schema_for::<crate::schema::edit::SmartEditResult>)
         .params("Edit what the app has picked: in a sketch, finish it; a face, the sketch (else the dialog) of the feature that made it; a feature, its sketch or dialog; a plane, a new sketch on it; a part, Edit in Place; nothing, the sketch edited last (or a new one on the plane facing the screen). Headless calls are refused; use sketch.edit and timeline.edit"),
+    CommandSpec::new("ui.rebuild", "Rebuild", crate::checked!("ui.rebuild", rebuild))
+        .icon("refresh")
+        .key("Ctrl+B")
+        .noundo()
+        .doc_only()
+        .contract(&REBUILD_CONTRACT)
+        .output(crate::schema::output_schema_for::<crate::schema::edit::RebuildResult>)
+        .params("Keep the parts where they were dragged and solve the mates again, as SolidWorks' Rebuild. Headless calls are refused; use component.capture_position and joint.solve"),
     CommandSpec::new("ui.drill_up", "Drill Up", crate::checked!("ui.drill_up", drill))
         .icon("select")
         .key("Alt+Up")
@@ -3799,3 +3807,10 @@ fn dependents(s: &mut Session, p: &Value) -> Result<Value> {
 #[cfg(test)]
 #[path = "edit_tests.rs"]
 mod tests;
+
+const REBUILD_CONTRACT: crate::schema::TypedContract<crate::schema::edit::RebuildParams> = crate::schema::TypedContract::new();
+
+/// Rebuild keeps dragged positions and solves the mates: the app runs it in `SolveApp::start`.
+fn rebuild(_s: &mut Session, _p: &Value) -> Result<Value> {
+    Err(EngineError::Other("ui.rebuild keeps the app's dragged positions and solves the mates; use component.capture_position and joint.solve in a headless session".into()))
+}

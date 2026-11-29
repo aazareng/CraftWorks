@@ -2671,3 +2671,12 @@ mod tests {
         assert_eq!(r["name"], "F", "{r}");
     }
 }
+
+/// `ui.rebuild` takes nothing: it acts on the app's design.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+pub struct RebuildParams {}
+
+/// Never produced: headless calls are refused.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RebuildResult {}

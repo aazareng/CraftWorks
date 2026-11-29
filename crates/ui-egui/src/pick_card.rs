@@ -781,6 +781,8 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
 fn cross_cell(ui: &mut egui::Ui, key: &str, icon: &str, tip: &str, here: bool) -> bool {
     let (r, _) = ui.allocate_exact_size(vec2(CROSS, CROSS), egui::Sense::hover());
     let t = solidcraft_theme::Tokens::get();
+    // A faint tile behind each cell, so the cross reads on a light theme.
+    ui.painter().rect(r.shrink(1.0), 4.0, t.field, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
     if here {
         ui.painter().rect_stroke(r.shrink(1.0), 3.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
@@ -811,6 +813,8 @@ fn rows(ui: &mut egui::Ui, row: &Row, hidden: bool, act: &mut Option<Do>, icons:
             return;
         }
         let t = solidcraft_theme::Tokens::get();
+        // A faint tile behind the icon, so it stands out on a light card.
+        ui.painter().rect(rect.shrink(1.0), 4.0, t.field, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
         let ink = if row.suppressed { t.text_dim } else { t.form_ink };
         let tip = if row.suppressed { format!("{} (suppressed)", row.label) } else { row.label.clone() };
         let b = crate::ui_kit::icon_button_colored(ui, rect, &row.icon, &tip, Some(ink));
@@ -886,3 +890,17 @@ fn run(app: &mut SolveApp, act: Do) -> Result<(), String> {
 #[cfg(test)]
 #[path = "pick_card_tests.rs"]
 mod tests;
+
+/// What the view lights besides the selection while a mate's cross is open on the card: the two
+/// faces, edges or planes that mate joins, so it is plain which two it ties.
+pub(crate) fn lit_references(app: &SolveApp) -> Vec<Sel> {
+    let Some(card) = app.menu.card.open.as_ref() else { return Vec::new() };
+    let Some((RowKind::Joint, id)) = card.variants else { return Vec::new() };
+    let Some(j) = app.session.doc.assembly.joints.iter().find(|j| j.id == id) else { return Vec::new() };
+    [&j.a, &j.b].into_iter().filter_map(|side| crate::dialogs_assembly::side_pick(app, side)).collect()
+}
+
+/// A cross is open on the card (its mate's references are lit: [`lit_references`]).
+pub(crate) fn cross_open(app: &SolveApp) -> bool {
+    app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some())
+}

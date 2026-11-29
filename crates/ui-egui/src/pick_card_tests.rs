@@ -338,3 +338,18 @@ fn a_mate_downgrades_to_parallel_and_back_in_two_clicks() {
     // aligned, so the block is not turned back over.
     assert_eq!(rule(&h), Some(Constraint::Flush), "back to Coincident, aligned as it faces now");
 }
+
+/// A mate's cross open on the card lights the two faces it joins; closed, nothing extra is lit.
+#[test]
+fn an_open_cross_lights_the_mates_two_references() {
+    let mut h = assembly(|_| {});
+    pick(&mut h, Vec3::new(40.0, 50.0, 30.0));
+    let id = joint_rows(&h).first().expect("the mate's row").id;
+    assert!(super::lit_references(&h.app).is_empty(), "nothing lit before the cross opens");
+    h.step(&json!({"click": {"handle": format!("pick_card:joint:{id}:rule")}})).unwrap();
+    h.frames(1);
+    let lit = super::lit_references(&h.app);
+    assert_eq!(lit.len(), 2, "the plate's top and the block's bottom: {lit:?}");
+    assert!(lit.iter().all(|s| matches!(s, Sel::Face { .. })), "{lit:?}");
+    assert!(h.app.highlighted().len() >= 2, "they are in what the view lights");
+}

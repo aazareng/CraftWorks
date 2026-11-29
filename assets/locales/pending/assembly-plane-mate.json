@@ -4,6 +4,7 @@
     "cmd.ui.drill_up": "Drill Up",
     "cmd.ui.ortho": "Ortho",
     "cmd.ui.plane_mate": "Plane Mate",
+    "cmd.ui.rebuild": "Rebuild",
     "cmd.ui.shortcut_bar": "Shortcut Bar",
     "cmd.ui.smart_edit": "Smart Edit",
     "constrain.rule_align": "Align",
