@@ -90,6 +90,7 @@
   "constrain.rule_insert": "Concentric + Coincident",
   "constrain.rule_centre": "Coincident (at centre)",
   "constrain.rule_align": "Coincident (origins)",
+  "constrain.rule_center": "Width",
   "Rigid": "Lock",
   "Revolute": "Hinge",
   "Joints": "Mates",

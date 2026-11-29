@@ -1,7 +1,7 @@
 # CraftWorks
 
 A personal, SolidWorks-flavoured build of [SolidCraft](https://github.com/tangency-labs/solidcraft),
-kept on the branch `my-solidworks-tools` of github.com/aazareng/SolidCraft. SolidCraft's code is MIT
+kept on the branch `my-solidworks-tools` of github.com/aazareng/CraftWorks. SolidCraft's code is MIT
 OR Apache-2.0; its look (UI kit, icons, theme, name and logo) is under LICENSE-BRAND, which allows
 this build for personal use but not distributing it to others without the maintainers' permission.
 

@@ -14,6 +14,10 @@ macro_rules! shortcuts_preferences {
             /// Dragging a part joined to other free parts moves only that part, as far as its joints
             /// allow, the others held where they are (as in SolidWorks). Off: the whole chain moves as one.
             drag_moves_only_part: bool = true, PAGE_SHORTCUTS;
+            /// The keys of another CAD tool under the user's own (`keyboard_profiles`, #15302):
+            /// `solidcraft` (the default) is SolidCraft's own keys; an id this version doesn't know
+            /// keeps them too.
+            keyboard_profile: String = crate::keyboard_profiles::DEFAULT.into(), PAGE_SHORTCUTS;
             /// One pick on a placed part in an assembly opens a card beside the pointer: its trail, the
             /// pattern or mirror that made it, and its joints to edit, suppress or delete. On by default.
             pick_card: bool = true, PAGE_SHORTCUTS;

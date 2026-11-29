@@ -75,6 +75,8 @@ pub(crate) struct Card {
     fresh: bool,
     /// The constraint whose other rules are shown over its icon, to switch to with a click.
     pub(crate) variants: Option<(RowKind, u64)>,
+    /// The mate whose icon the pointer is on, this frame: its references are lit as a preview.
+    pub(crate) hover: Option<u64>,
 }
 
 /// The placement path of the part a face, edge or point is on (empty: none).
@@ -183,7 +185,7 @@ pub(crate) fn card_for(app: &SolveApp, at: Pos2) -> Option<Card> {
     }
     let more = joints.len().saturating_sub(MAX_JOINTS);
     joints.truncate(MAX_JOINTS);
-    Some(Card { at: at + vec2(OFFSET, OFFSET), trail, made_by, joints, more, error: None, fresh: true, variants: None })
+    Some(Card { at: at + vec2(OFFSET, OFFSET), trail, made_by, joints, more, error: None, fresh: true, variants: None, hover: None })
 }
 
 fn feature_row(f: &solidcraft_engine::doc::Feature) -> Row {
@@ -548,7 +550,7 @@ enum Do {
 fn strictness(c: Constraint) -> u8 {
     match c {
         Constraint::Parallel | Constraint::Perpendicular | Constraint::Angle => 1,
-        Constraint::Distance | Constraint::Concentric | Constraint::Tangent | Constraint::PointOnAxis => 2,
+        Constraint::Distance | Constraint::Concentric | Constraint::Tangent | Constraint::PointOnAxis | Constraint::Center => 2,
         Constraint::Mate | Constraint::Flush | Constraint::Insert | Constraint::Centre | Constraint::Align => 3,
     }
 }
@@ -640,6 +642,9 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 crate::ui_kit::status_line(ui, e, crate::ui_kit::StatusTone::Error);
             }
         });
+    // The mate icon under the pointer: its two references are lit as a preview.
+    let pointer_now = ctx.input(|i| i.pointer.hover_pos());
+    card.hover = icons.iter().find(|((kind, _), r)| *kind == RowKind::Joint && pointer_now.is_some_and(|p| r.contains(p))).map(|((_, id), _)| *id);
     // The cross over the icon clicked: the other rules a constraint can be to its left (looser)
     // and right (stricter), Edit above it, Suppress and Delete below.
     let mut over = resp.response.rect;
@@ -895,12 +900,39 @@ mod tests;
 /// faces, edges or planes that mate joins, so it is plain which two it ties.
 pub(crate) fn lit_references(app: &SolveApp) -> Vec<Sel> {
     let Some(card) = app.menu.card.open.as_ref() else { return Vec::new() };
-    let Some((RowKind::Joint, id)) = card.variants else { return Vec::new() };
+    // The mate whose cross is open, else the one whose icon the pointer is on.
+    let id = match card.variants {
+        Some((RowKind::Joint, id)) => id,
+        _ => match card.hover {
+            Some(id) => id,
+            None => return Vec::new(),
+        },
+    };
     let Some(j) = app.session.doc.assembly.joints.iter().find(|j| j.id == id) else { return Vec::new() };
-    [&j.a, &j.b].into_iter().filter_map(|side| crate::dialogs_assembly::side_pick(app, side)).collect()
+    [&j.a, &j.b]
+        .into_iter()
+        .filter_map(|side| crate::dialogs_assembly::side_pick(app, side))
+        .map(|s| match s {
+            // A part's origin plane named `Block:1/XY`: as the Browser keys it (`o:<id>/origin/XY`),
+            // which the view draws while lit even though a part's planes are hidden.
+            Sel::Plane { name } => Sel::Plane { name: origin_key(app, &name).unwrap_or(name) },
+            other => other,
+        })
+        .collect()
 }
 
-/// A cross is open on the card (its mate's references are lit: [`lit_references`]).
+/// The Browser key of a top-level part's origin plane named `<placement name>/<item>`.
+fn origin_key(app: &SolveApp, name: &str) -> Option<String> {
+    let (part, item) = name.rsplit_once('/')?;
+    if !solidcraft_engine::origins::ITEMS.contains(&item) || part.starts_with("o:") {
+        return None;
+    }
+    let o = app.session.doc.occurrences.iter().find(|o| o.name == part && o.parent == 0)?;
+    Some(solidcraft_engine::origins::key(&[o.id], item))
+}
+
+/// A mate's cross is open on the card, or its icon is under the pointer: its references are lit
+/// ([`lit_references`]).
 pub(crate) fn cross_open(app: &SolveApp) -> bool {
-    app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some())
+    app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some() || c.hover.is_some())
 }

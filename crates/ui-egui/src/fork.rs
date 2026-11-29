@@ -9,7 +9,7 @@ pub const APP_NAME: &str = if cfg!(test) { "SolidCraft" } else { "CraftWorks" };
 /// Where Report a Bug files a report: a new issue on CraftWorks' own repository, opened in the
 /// browser for the person to review and submit (nothing is uploaded by the app).
 pub const ISSUE_URL: &str =
-    if cfg!(test) { "https://github.com/tangency-labs/solidcraft/issues/new" } else { "https://github.com/aazareng/SolidCraft/issues/new" };
+    if cfg!(test) { "https://github.com/tangency-labs/solidcraft/issues/new" } else { "https://github.com/aazareng/CraftWorks/issues/new" };
 
 /// Whether reports may go to SolidCraft's ticket server (tickets.solidcraft.io). Off in CraftWorks:
 /// its reports go to [`ISSUE_URL`] instead.

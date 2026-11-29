@@ -353,3 +353,36 @@ fn an_open_cross_lights_the_mates_two_references() {
     assert!(lit.iter().all(|s| matches!(s, Sel::Face { .. })), "{lit:?}");
     assert!(h.app.highlighted().len() >= 2, "they are in what the view lights");
 }
+
+/// A mate on two parts' origin planes (as Plane Mate makes): its cross open, both planes, hidden as
+/// a part's planes are, are drawn.
+#[test]
+fn an_open_cross_draws_a_mates_hidden_origin_planes() {
+    let mut h = assembly(|s| {
+        s.execute(
+            "assembly.constraint.create",
+            &json!({"type": "parallel", "a": {"occurrence": "Plate:1", "plane": "XY"}, "b": {"occurrence": "Block:1", "plane": "XY"}}),
+        )
+        .unwrap();
+    });
+    pick(&mut h, Vec3::new(40.0, 50.0, 30.0));
+    let parallel = joint_rows(&h).into_iter().find(|r| r.rule == Some(solidcraft_engine::doc::joints::Constraint::Parallel)).expect("the parallel row");
+    h.step(&json!({"click": {"handle": format!("pick_card:joint:{}:rule", parallel.id)}})).unwrap();
+    h.frames(1);
+    let lit = super::lit_references(&h.app);
+    assert!(lit.iter().all(|s| matches!(s, Sel::Plane { name } if name.starts_with("o:"))), "keyed as the Browser keys them: {lit:?}");
+    let drawn = crate::viewport::selected_hidden_origins(&h.app);
+    assert_eq!(drawn.len(), 2, "both planes drawn: {drawn:?}");
+}
+
+/// The pointer resting on a mate's icon (no click yet) lights its two references as a preview.
+#[test]
+fn hovering_a_mates_icon_previews_its_references() {
+    let mut h = assembly(|_| {});
+    pick(&mut h, Vec3::new(40.0, 50.0, 30.0));
+    let id = joint_rows(&h).first().expect("the mate's row").id;
+    let at = crate::scenario::handle_at(&format!("pick_card:joint:{id}:rule")).expect("the mate's icon");
+    h.step(&json!({"move": [at.x, at.y]})).unwrap();
+    h.frames(2);
+    assert_eq!(super::lit_references(&h.app).len(), 2, "lit while hovered");
+}
