@@ -68,3 +68,11 @@ Where a SolidCraft update may conflict. Each is a few lines that call into our f
 | `crates/ui-egui/src/i18n.rs`, `crates/ui-text/src/lib.rs` | the wording overlay |
 | `crates/doc/src/joints.rs`, `crates/engine/src/cmd/assembly_constraint.rs` | Centre and Align rules (saved in designs: those designs open fully only in CraftWorks) |
 | `crates/engine/src/cmd/component*.rs`, `schema/component*.rs` | `occurrence.drag` `rotate` |
+| `apps/solidcraft/Cargo.toml`, `crates/ui-egui/Cargo.toml` | `usage-stats` off by default: no usage statistics are counted or sent |
+| `crates/ui-egui/src/issue_report.rs`, `issue_report/ticket.rs` | Report a Bug opens an issue on CraftWorks' repo (`fork::ISSUE_URL`); SolidCraft's ticket server off |
+| `crates/ui-egui/src/prefs/fields/appearance.rs` | CraftWorks theme as the default |
+| `crates/look/src/glyphs.rs` | the app bar's mark: the red C |
+| `assets/icons/app/shared/source/app_icon.rs` (+ `cargo xtask app-icons` exports) | the app icon: the red C |
+| `crates/doc/src/frame_paths.rs` | Merge tangent segments: curves put in path order |
+| `crates/ui-egui/src/dialogs_constrain.rs` | one Coincident (Mate/Flush) in the Constrain dialog |
+| `crates/ui-egui/src/smart_edit.rs` hook in a picked sketch | (own file) |
