@@ -61,12 +61,24 @@ pub fn wheel(app: &mut SolveApp, ui: &egui::Ui, rect: egui::Rect) {
     }
     let mut notches = 0.0f32;
     let mut taken = false;
+    // Shift+Alt+wheel walks the items under the pick's breadcrumb column instead.
+    let mut walk = 0.0f32;
     // Preferences may make Alt the key that zooms with the wheel: then it keeps zooming.
     let zoom_modifier = app.preferences.trackpad_zoom_modifier.modifiers();
     ui.ctx().input_mut(|i| {
         let alt_only =
             |m: &egui::Modifiers| m.alt && !m.ctrl && !m.shift && !m.command && !crate::navigation::claims_scroll(*m, zoom_modifier);
         i.events.retain(|e| match e {
+            egui::Event::MouseWheel { unit, delta, modifiers, .. } if modifiers.alt && modifiers.shift && !modifiers.ctrl && !modifiers.command => {
+                // Shift may turn the wheel sideways: either way counts.
+                let d = if delta.y != 0.0 { delta.y } else { delta.x };
+                walk += match unit {
+                    egui::MouseWheelUnit::Point => d / POINTS_PER_NOTCH,
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => d.signum() * d.abs().max(1.0),
+                };
+                taken = true;
+                false
+            }
             egui::Event::MouseWheel { unit, delta, modifiers, .. } if alt_only(modifiers) => {
                 notches += match unit {
                     egui::MouseWheelUnit::Point => delta.y / POINTS_PER_NOTCH,
@@ -83,6 +95,10 @@ pub fn wheel(app: &mut SolveApp, ui: &egui::Ui, rect: egui::Rect) {
     });
     if taken {
         app.drill.quiet = true;
+    }
+    // Wheel down walks down the list (the wheel turned toward the person).
+    if walk.is_finite() && walk.abs() >= 0.5 {
+        crate::pick_card::walk(app, if walk < 0.0 { 1 } else { -1 } * (walk.abs().round().max(1.0) as i32));
     }
     if !notches.is_finite() || notches == 0.0 {
         return;

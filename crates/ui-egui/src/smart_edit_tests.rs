@@ -148,3 +148,23 @@ fn nothing_picked_opens_the_last_sketch_or_starts_one() {
     let started = h.app.session.active_sketch.is_some() || h.app.dialog.as_ref().is_some_and(|d| matches!(d.kind, crate::dialogs::Kind::Sketch));
     assert!(started, "a new sketch starts");
 }
+
+/// A mate picked in the Browser: Smart Edit opens it to edit, not a new sketch.
+#[test]
+fn a_picked_mate_is_edited() {
+    let mut h = Harness::new();
+    h.app.home.open = false;
+    for (name, corner) in [("A", [0, 0, 0]), ("B", [0, 0, 30])] {
+        h.app.run("component.activate", json!({"component": "root"})).unwrap();
+        h.app.run("component.create", json!({ "name": name })).unwrap();
+        h.app.run("solid.box", json!({"length": 10, "width": 10, "height": 10, "corner": corner})).unwrap();
+    }
+    h.app.run("component.activate", json!({"component": "root"})).unwrap();
+    h.app.run("assembly.constraint.create", json!({"type": "mate", "a": {"occurrence": "A:1", "face": [5, 5, 10]}, "b": {"occurrence": "B:1", "face": [5, 5, 30]}})).unwrap();
+    let id = h.app.session.doc.assembly.joints.first().unwrap().id;
+    h.app.session.selection.clear();
+    h.app.tree.picked_joints = vec![id];
+    press(&mut h);
+    assert!(h.app.session.active_sketch.is_none(), "no new sketch");
+    assert!(h.app.dialog.is_some(), "the mate's editor is open");
+}

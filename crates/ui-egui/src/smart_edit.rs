@@ -32,6 +32,16 @@ fn step(app: &mut SolveApp) -> Result<(), String> {
     if app.dialog.is_some() {
         return Err("Smart Edit: finish the open dialog first".into());
     }
+    // A mate picked in the Browser, or whose cross is open on the pick card: edit that mate.
+    let mate = app.tree.picked_joints.last().copied().or_else(|| crate::pick_card::open_mate(app));
+    if let Some(id) = mate {
+        if let Some(d) = crate::dialogs_assembly::open_joint(app, id) {
+            app.tool = None;
+            app.dialog = Some(d);
+            return Ok(());
+        }
+        return Err("Smart Edit: that mate can't be opened".into());
+    }
     let sel = app.session.selection.clone();
     match sel.as_slice() {
         [] => nothing_picked(app),

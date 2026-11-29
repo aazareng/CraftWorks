@@ -34,6 +34,53 @@ pub struct Watch {
     pub(crate) open: Option<Card>,
     /// The breadcrumbs for the selection they were worked out for.
     pub(crate) crumbs: Option<(Vec<Sel>, Vec<Column>)>,
+    /// Shift+Alt+wheel stepping through the items under the pick's own column ([`walk`]).
+    pub(crate) walk: Option<Walk>,
+}
+
+/// A walk through the items under one pick's breadcrumb column: the pick, those items, and which
+/// one is selected now (`None`: the pick itself).
+#[derive(Clone, Debug)]
+pub(crate) struct Walk {
+    anchor: Sel,
+    items: Vec<Sel>,
+    at: Option<usize>,
+}
+
+/// Shift+Alt+wheel (`steps` notches, down positive): select the next (or previous) item under the
+/// pick's own breadcrumb column (a part's planes and origin, a feature's sketch), back to the pick
+/// above the first. The breadcrumbs keep showing the pick's trail while the walk goes on.
+pub(crate) fn walk(app: &mut SolveApp, steps: i32) {
+    let current = app.session.selection.clone();
+    // A walk goes on while the selection is still its pick or the item it is on.
+    let going = app.menu.card.walk.as_ref().is_some_and(|w| {
+        let on = w.at.and_then(|i| w.items.get(i)).unwrap_or(&w.anchor);
+        current.as_slice() == std::slice::from_ref(on)
+    });
+    if !going {
+        let [anchor] = current.as_slice() else { return };
+        let items: Vec<Sel> = hierarchy(app, anchor).first().map(|c| c.below.iter().filter_map(|cell| cell.sel.clone()).collect()).unwrap_or_default();
+        if items.is_empty() {
+            app.set_status("Nothing under this pick in the breadcrumbs", false);
+            return;
+        }
+        app.menu.card.walk = Some(Walk { anchor: anchor.clone(), items, at: None });
+    }
+    let Some(w) = app.menu.card.walk.as_mut() else { return };
+    let n = w.items.len() as i32;
+    // Positions: -1 the pick, 0..n the items.
+    let now = w.at.map_or(-1, |i| i as i32);
+    let next = (now + steps).clamp(-1, n - 1);
+    w.at = (next >= 0).then_some(next as usize);
+    let sel = w.at.and_then(|i| w.items.get(i)).cloned().unwrap_or_else(|| w.anchor.clone());
+    app.session.selection = vec![sel];
+}
+
+/// While a walk is on: the pick whose trail the breadcrumbs keep showing, and the item selected.
+fn walking(app: &SolveApp) -> Option<(Sel, Option<usize>)> {
+    let w = app.menu.card.walk.as_ref()?;
+    let on = w.at.and_then(|i| w.items.get(i)).unwrap_or(&w.anchor);
+    (app.session.selection.as_slice() == std::slice::from_ref(on)).then(|| (w.anchor.clone(), w.at))
 }
 
 /// A crumb of the trail.
@@ -414,7 +461,13 @@ fn breadcrumbs(app: &mut SolveApp, ctx: &egui::Context) {
         app.menu.card.crumbs = None;
         return;
     }
-    let sel = app.session.selection.clone();
+    // A Shift+Alt+wheel walk keeps the pick's trail on show, the item it is on outlined.
+    let walk = walking(app);
+    let walked = walk.as_ref().and_then(|(_, at)| *at);
+    let sel = match &walk {
+        Some((anchor, _)) => vec![anchor.clone()],
+        None => app.session.selection.clone(),
+    };
     // Mid-drag the parts are being moved on the GPU: working the trail out would place them all
     // again every frame. It is worked out once the drag ends.
     if dragging(app) {
@@ -502,7 +555,7 @@ fn breadcrumbs(app: &mut SolveApp, ctx: &egui::Context) {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for (k, cell) in c.below.iter().enumerate() {
-                            let r = crumb_cell(ui, &format!("{i}:{k}"), cell, false, None);
+                            let r = crumb_cell(ui, &format!("{i}:{k}"), cell, i == 0 && walked == Some(k), None);
                             if r.clicked()
                                 && let Some(s) = &cell.sel
                             {
@@ -935,4 +988,12 @@ fn origin_key(app: &SolveApp, name: &str) -> Option<String> {
 /// ([`lit_references`]).
 pub(crate) fn cross_open(app: &SolveApp) -> bool {
     app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some() || c.hover.is_some())
+}
+
+/// The mate whose cross is open on the card (Smart Edit edits it).
+pub(crate) fn open_mate(app: &SolveApp) -> Option<u64> {
+    match app.menu.card.open.as_ref()?.variants? {
+        (RowKind::Joint, id) => Some(id),
+        _ => None,
+    }
 }

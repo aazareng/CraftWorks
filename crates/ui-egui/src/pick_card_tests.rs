@@ -387,3 +387,25 @@ fn hovering_a_mates_icon_previews_its_references() {
     h.frames(2);
     assert_eq!(super::lit_references(&h.app).len(), 2, "lit while hovered");
 }
+
+/// Shift+Alt+wheel from a picked part walks its planes and origin, then back to the part; the
+/// breadcrumbs keep showing the part's trail with the walked item outlined.
+#[test]
+fn a_walk_steps_through_a_parts_planes_and_back() {
+    let mut h = assembly(|_| {});
+    let block = h.app.session.doc.occurrences.iter().find(|o| o.name == "Block:1").unwrap().id;
+    let part = Sel::Occurrence { path: vec![block] };
+    h.app.session.selection = vec![part.clone()];
+    h.frames(2);
+    super::walk(&mut h.app, 1);
+    assert!(matches!(h.app.session.selection.as_slice(), [Sel::Plane { .. }]), "the first plane: {:?}", h.app.session.selection);
+    h.frames(2);
+    let cols = h.app.menu.card.crumbs.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert_eq!(cols, vec![part.clone()], "the breadcrumbs still show the part");
+    super::walk(&mut h.app, 3);
+    assert!(matches!(h.app.session.selection.as_slice(), [Sel::ConstructionPoint { .. }]), "the origin last: {:?}", h.app.session.selection);
+    super::walk(&mut h.app, 9);
+    assert!(matches!(h.app.session.selection.as_slice(), [Sel::ConstructionPoint { .. }]), "it stops at the end");
+    super::walk(&mut h.app, -9);
+    assert_eq!(h.app.session.selection, vec![part], "back to the part");
+}
