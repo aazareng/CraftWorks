@@ -5,6 +5,25 @@ kept on the branch `my-solidworks-tools` of github.com/aazareng/CraftWorks. Soli
 OR Apache-2.0; its look (UI kit, icons, theme, name and logo) is under LICENSE-BRAND, which allows
 this build for personal use but not distributing it to others without the maintainers' permission.
 
+## Why CraftWorks exists
+
+CraftWorks began as SolidWorks-style tools added to SolidCraft, meant to go back into it. The first
+one offered was turning a part by dragging it with the right mouse button
+([tangency-labs/solidcraft#23694](https://github.com/tangency-labs/solidcraft/pull/23694), for
+[#22923](https://github.com/tangency-labs/solidcraft/issues/22923)). SolidCraft's maintainers
+declined it: SolidCraft keeps one way to do each task, and a part is already turned by selecting
+it, pressing M and using the Move tool's rotate handles.
+
+That is a fair choice for SolidCraft, and it is the point where CraftWorks takes its own road. People
+who design in SolidWorks every day expect to grab a part and turn it with the right mouse button, and
+expect more than one route to a result: a shortcut bar at the pointer, mates offered beside the
+cursor, a key that rebuilds. One way to do each thing keeps a tool simple to learn; meeting the habits
+that experienced CAD users already have keeps them fast. CraftWorks is built for the second.
+
+So CraftWorks is developed alongside SolidCraft rather than inside it. It takes in SolidCraft's
+improvements as they come, keeps its own SolidWorks-style workflow on top, and offers back whatever
+SolidCraft wants to take.
+
 ## Taking a new SolidCraft version
 
 ```

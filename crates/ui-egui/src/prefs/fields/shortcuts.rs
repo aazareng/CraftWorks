@@ -28,6 +28,9 @@ macro_rules! shortcuts_preferences {
             /// command's key (E, F) does nothing. Off (the default): a model key pressed in a sketch
             /// runs its command, and one that builds a feature finishes the sketch first (#2815).
             sketch_keys_only: bool = false, PAGE_SHORTCUTS;
+            /// A pick in the 3D view opens and scrolls the Browser down to it (#3005). Off: the tree
+            /// stays as it is, and the rows that hold the pick are marked where they are.
+            tree_follows_picks: bool = true, PAGE_LAYOUT;
         }
     };
 }

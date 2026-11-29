@@ -4404,10 +4404,9 @@ pub(crate) fn selected_hidden_origins(app: &SolveApp) -> Vec<(String, HoveredOri
     // The selection, and the references of a mate whose cross is open on the pick card (so a
     // mate on hidden origin planes shows which two it ties).
     let lit = crate::pick_card::lit_references(app);
-    app.session
-        .selection
+    let shown = if lit.is_empty() { &app.session.selection } else { &lit };
+    shown
         .iter()
-        .chain(lit.iter())
         .filter_map(|s| match s {
             Sel::Plane { name } | Sel::Axis { name } | Sel::ConstructionPoint { name } => Some(name.as_str()),
             // The design's own origin point, as the breadcrumbs select it.

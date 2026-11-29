@@ -688,6 +688,13 @@ pub(super) fn layout(app: &mut SolveApp, ui: &mut egui::Ui) {
                         key: "browser_body_features",
                         value: |p| &mut p.browser_body_features,
                     },
+                    // CraftWorks: whether a pick in the view opens and scrolls the tree.
+                    Check {
+                        label: "prefs.tree_follows_picks",
+                        help: "prefs.tree_follows_picks_note",
+                        key: "tree_follows_picks",
+                        value: |p| &mut p.tree_follows_picks,
+                    },
                 ],
             );
         });

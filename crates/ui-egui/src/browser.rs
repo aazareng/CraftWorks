@@ -1264,6 +1264,15 @@ pub(crate) fn reveal_pick(app: &mut SolveApp) {
     if !follows_view(app) || !panel_open(app) {
         return;
     }
+    // CraftWorks: the Browser left as it is; only the rows that hold the pick are marked.
+    if !app.preferences.tree_follows_picks {
+        if let Some(body) = app.session.selection.last().and_then(picked_body).map(str::to_string)
+            && let Some((_, _, path)) = body_placement(app, &body)
+        {
+            app.tree.found = Some(Found { body, path, selection: app.session.selection.clone() });
+        }
+        return;
+    }
     match app.session.selection.last() {
         Some(Sel::Occurrence { path }) if !path.is_empty() => {
             let path = path.clone();

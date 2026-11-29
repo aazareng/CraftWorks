@@ -4135,7 +4135,10 @@ impl SolveApp {
 
     /// Everything shown as selected, including the Assistant's temporary highlights.
     pub fn highlighted(&self) -> Vec<solidcraft_engine::Sel> {
-        let mut v = self.session.selection.clone();
+        // A mate lit on the pick card (hovered, or its cross open): its two references alone, not the
+        // pick that led to it, which stays selected underneath.
+        let lit = pick_card::lit_references(self);
+        let mut v = if lit.is_empty() { self.session.selection.clone() } else { lit };
         if joint_handles::began_on(self).is_some() {
             // While dragging a Move handle on the GPU motion table, sub-body highlights
             // (face/edge/vertex) would stay at the pre-drag pose and force a CPU world rebuild;
@@ -4155,8 +4158,7 @@ impl SolveApp {
         v.extend(agent_chat::hovered_chip(self).iter().cloned());
         v.extend(agent_chat::model_changes_targets(self));
         v.extend(sketch_text::highlighted(self));
-        v.extend(sketch_text_move::highlighted(self));
-        v.extend(pick_card::lit_references(self));
+        v.extend(sketch_text_move::highlighted(self));
         v
     }
 

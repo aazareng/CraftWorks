@@ -9,6 +9,8 @@
     "cmd.ui.smart_edit": "Smart Edit",
     "constrain.rule_align": "Align",
     "constrain.rule_centre": "Centre",
+    "prefs.tree_follows_picks": "Browser follows picks in the view",
+    "prefs.tree_follows_picks_note": "A pick in the 3D view opens and scrolls the Browser down to it. Off: the Browser stays as it is, and the rows holding the pick are marked where they are.",
     "Merge tangent segments": "Merge tangent segments"
   }
 }

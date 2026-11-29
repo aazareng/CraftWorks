@@ -351,7 +351,8 @@ fn an_open_cross_lights_the_mates_two_references() {
     let lit = super::lit_references(&h.app);
     assert_eq!(lit.len(), 2, "the plate's top and the block's bottom: {lit:?}");
     assert!(lit.iter().all(|s| matches!(s, Sel::Face { .. })), "{lit:?}");
-    assert!(h.app.highlighted().len() >= 2, "they are in what the view lights");
+    assert_eq!(h.app.highlighted(), lit, "only the mate's two references, not the face picked to get there");
+    assert_eq!(h.app.session.selection.len(), 1, "the pick itself stays selected underneath");
 }
 
 /// A mate on two parts' origin planes (as Plane Mate makes): its cross open, both planes, hidden as
