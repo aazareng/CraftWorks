@@ -54,6 +54,32 @@ pub fn wheel(app: &mut SolveApp, ui: &egui::Ui, rect: egui::Rect) {
             app.drill.quiet = false;
         }
     }
+    // Shift+wheel while the pick card is open (over it or the view): its dial.
+    if crate::pick_card::is_open(app) {
+        let mut dial = 0.0f32;
+        ui.ctx().input_mut(|i| {
+            let before = i.events.len();
+            i.events.retain(|e| match e {
+                egui::Event::MouseWheel { unit, delta, modifiers, .. } if modifiers.shift && !modifiers.alt && !modifiers.ctrl && !modifiers.command => {
+                    let d = if delta.y != 0.0 { delta.y } else { delta.x };
+                    dial += match unit {
+                        egui::MouseWheelUnit::Point => d / POINTS_PER_NOTCH,
+                        egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => d.signum() * d.abs().max(1.0),
+                    };
+                    false
+                }
+                _ => true,
+            });
+            if i.events.len() != before {
+                i.smooth_scroll_delta = egui::Vec2::ZERO;
+            }
+        });
+        if dial.is_finite() && dial.abs() >= 0.5 {
+            app.drill.quiet = true;
+            // Wheel down: the next icon (the next cell down the cross).
+            crate::pick_card::dial(app, if dial < 0.0 { 1 } else { -1 } * (dial.abs().round().max(1.0) as i32));
+        }
+    }
     let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| rect.contains(p) && !crate::shell::covered(app, p));
     if !over {
         app.drill.wheel = 0.0;
@@ -115,8 +141,29 @@ pub fn wheel(app: &mut SolveApp, ui: &egui::Ui, rect: egui::Rect) {
     }
 }
 
+/// Nothing picked, or only one of the design's own planes or its origin: Drill Up and Down step
+/// through those (down: XY, XZ, YZ, the origin, round again; up the other way). True when it did.
+fn cycle_origin(app: &mut SolveApp, step: i32) -> bool {
+    let items: Vec<Sel> = crate::pick_card::origin_cells(app, &[]).into_iter().filter_map(|c| c.sel).collect();
+    let n = items.len() as i32;
+    let next = match app.session.selection.as_slice() {
+        [] => if step > 0 { 0 } else { n - 1 },
+        [one] => match items.iter().position(|s| s == one) {
+            Some(i) => (i as i32 + step).rem_euclid(n.max(1)),
+            None => return false,
+        },
+        _ => return false,
+    };
+    let Some(sel) = items.get(next as usize).cloned() else { return false };
+    app.session.selection = vec![sel];
+    true
+}
+
 /// One press of Drill Up.
 pub fn up(app: &mut SolveApp) {
+    if cycle_origin(app, -1) {
+        return;
+    }
     let Some(last) = app.session.selection.last().cloned() else {
         app.set_status("Drill Up: pick something first", true);
         return;
@@ -137,6 +184,9 @@ pub fn up(app: &mut SolveApp) {
 
 /// One press of Drill Down.
 pub fn down(app: &mut SolveApp) {
+    if cycle_origin(app, 1) {
+        return;
+    }
     let last = app.session.selection.last().cloned();
     // Back the way Drill Up came.
     if let Some(l) = &last

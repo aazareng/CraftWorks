@@ -124,6 +124,74 @@ pub(crate) struct Card {
     pub(crate) variants: Option<(RowKind, u64)>,
     /// The mate whose icon the pointer is on, this frame: its references are lit as a preview.
     pub(crate) hover: Option<u64>,
+    /// Shift+wheel: the row stepped to (an index into [`Card::listed`]), its icon outlined.
+    pub(crate) focus: Option<usize>,
+    /// Shift+wheel with a cross open: the cell of its middle column (top first) moved under the
+    /// icon; none: the middle.
+    pub(crate) dial: Option<usize>,
+    /// Shift is held after a Shift+wheel step: letting it go opens the focused row's cross, or
+    /// does what the dialled cell does.
+    pub(crate) turning: bool,
+}
+
+impl Card {
+    /// The rows in the order Shift+wheel steps through them: what made the part, then its joints.
+    pub(crate) fn listed(&self) -> Vec<&Row> {
+        self.made_by.iter().chain(self.joints.iter()).collect()
+    }
+
+    /// The joint the card is on: its cross open, else its icon under the pointer, else stepped to.
+    pub(crate) fn mate(&self) -> Option<u64> {
+        if let Some((RowKind::Joint, id)) = self.variants {
+            return Some(id);
+        }
+        self.hover.or_else(|| self.focus.and_then(|i| self.listed().get(i).filter(|r| r.kind == RowKind::Joint).map(|r| r.id)))
+    }
+}
+
+/// What the cells of a row's cross column do, top to bottom: Flip (a constraint), Edit, the
+/// row itself in the middle, Suppress, Delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Dial {
+    Flip,
+    Edit,
+    Here,
+    Suppress,
+    Delete,
+}
+
+/// The cells of a row's cross column, top first.
+pub(crate) fn dial_cells(row: &Row) -> Vec<Dial> {
+    let flips = row.kind == RowKind::Joint && row.rule.is_some();
+    let mut out = if flips { vec![Dial::Flip] } else { Vec::new() };
+    out.extend([Dial::Edit, Dial::Here, Dial::Suppress, Dial::Delete]);
+    out
+}
+
+/// Shift+wheel while the card is open (`steps` notches, down positive): with no cross open, steps
+/// through the card's icons (the mate stepped to lit in the view and in the breadcrumbs); with
+/// one open, moves the next cell of its column under the icon. Letting Shift go acts ([`show`]).
+pub(crate) fn dial(app: &mut SolveApp, steps: i32) {
+    if !free(app) {
+        return;
+    }
+    let Some(card) = app.menu.card.open.as_mut() else { return };
+    card.fresh = false;
+    if let Some(k) = card.variants {
+        let Some(row) = card.listed().into_iter().find(|r| (r.kind, r.id) == k).cloned() else { return };
+        let cells = dial_cells(&row);
+        let here = cells.iter().position(|c| *c == Dial::Here).unwrap_or(0) as i32;
+        let now = card.dial.map_or(here, |i| i as i32);
+        card.dial = Some((now + steps).rem_euclid(cells.len() as i32) as usize);
+    } else {
+        let n = card.listed().len() as i32;
+        if n == 0 {
+            return;
+        }
+        let now = card.focus.map_or(if steps > 0 { -1 } else { 0 }, |i| i as i32);
+        card.focus = Some((now + steps).rem_euclid(n) as usize);
+    }
+    card.turning = true;
 }
 
 /// The placement path of the part a face, edge or point is on (empty: none).
@@ -232,7 +300,7 @@ pub(crate) fn card_for(app: &SolveApp, at: Pos2) -> Option<Card> {
     }
     let more = joints.len().saturating_sub(MAX_JOINTS);
     joints.truncate(MAX_JOINTS);
-    Some(Card { at: at + vec2(OFFSET, OFFSET), trail, made_by, joints, more, error: None, fresh: true, variants: None, hover: None })
+    Some(Card { at: at + vec2(OFFSET, OFFSET), trail, made_by, joints, more, error: None, fresh: true, variants: None, hover: None, focus: None, dial: None, turning: false })
 }
 
 fn feature_row(f: &solidcraft_engine::doc::Feature) -> Row {
@@ -304,7 +372,7 @@ fn feature_col(app: &SolveApp, id: u64) -> Option<Column> {
 
 /// A placement's (or, for an empty path, the design's) planes and origin, as the Browser's
 /// Origin folder names them.
-fn origin_cells(app: &SolveApp, path: &[u64]) -> Vec<Cell> {
+pub(crate) fn origin_cells(app: &SolveApp, path: &[u64]) -> Vec<Cell> {
     let names = &app.preferences.origin_plane_names;
     ["XY", "XZ", "YZ", "O"]
         .into_iter()
@@ -402,7 +470,8 @@ pub(crate) fn hierarchy(app: &SolveApp, sel: &Sel) -> Vec<Column> {
 /// What a click on the breadcrumbs asks for.
 enum CrumbDo {
     Select(Sel),
-    EditJoint(u64),
+    /// A mate's mark: its cross opens in the popup, under the mark.
+    OpenMate(u64, egui::Pos2),
 }
 
 /// One square of the breadcrumbs, in points.
@@ -499,6 +568,7 @@ fn breadcrumbs(app: &mut SolveApp, ctx: &egui::Context) {
     let screen = ctx.content_rect();
     let at = app.preferences.breadcrumbs_at.map(|[x, y]| egui::pos2(x, y)).filter(|p| screen.contains(*p)).unwrap_or(auto);
     let mut act: Option<CrumbDo> = None;
+    let on_mate = app.menu.card.open.as_ref().and_then(Card::mate);
     let mut moved: Option<Option<[f32; 2]>> = None;
     Container::new(ctx, Surface::Popup)
         .area(egui::Id::unique("sc_breadcrumbs"))
@@ -507,17 +577,22 @@ fn breadcrumbs(app: &mut SolveApp, ctx: &egui::Context) {
         .order(egui::Order::Middle)
         .show(ctx, |ui| {
             egui::Grid::new("sc_breadcrumbs_grid").spacing(vec2(2.0, 1.0)).min_col_width(0.0).show(ui, |ui| {
-                // Over the crumbs: the mates of each part.
+                // Over the crumbs: the mates of each part, the one the popup is on outlined.
                 ui.label("");
                 for c in columns.iter().rev() {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 1.0;
                         for m in &c.above {
-                            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-                            let b = ui.push_id(("mate", m.joint), |ui| crate::ui_kit::icon_button_at(ui, r, &m.icon, &m.name)).inner;
+                            let (r, _) = ui.allocate_exact_size(vec2(CRUMB, CRUMB), egui::Sense::hover());
+                            let t = solidcraft_theme::Tokens::get();
+                            ui.painter().rect(r.shrink(0.5), 3.0, t.field, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
+                            if on_mate == Some(m.joint) {
+                                ui.painter().rect_stroke(r.shrink(0.5), 3.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                            }
+                            let b = ui.push_id(("mate", m.joint), |ui| crate::ui_kit::icon_button_colored(ui, r.shrink(1.0), &m.icon, &m.name, Some(t.form_ink))).inner;
                             crate::scenario::publish_handle(&format!("breadcrumb:mate:{}", m.joint), r.center());
                             if b.clicked() {
-                                act = Some(CrumbDo::EditJoint(m.joint));
+                                act = Some(CrumbDo::OpenMate(m.joint, r.center()));
                             }
                         }
                     });
@@ -572,10 +647,26 @@ fn breadcrumbs(app: &mut SolveApp, ctx: &egui::Context) {
     }
     match act {
         Some(CrumbDo::Select(s)) => app.session.selection = vec![s],
-        Some(CrumbDo::EditJoint(id)) => {
-            if let Some(d) = crate::dialogs_assembly::open_joint(app, id) {
-                app.tool = None;
-                app.dialog = Some(d);
+        // The popup opens under the mark with that mate's cross open; a mate the popup doesn't
+        // list (one inside a sub-assembly, or during a walk) opens to edit.
+        Some(CrumbDo::OpenMate(id, at)) => {
+            let card = free(app).then(|| card_for(app, at)).flatten().and_then(|mut c| {
+                let i = c.listed().iter().position(|r| r.kind == RowKind::Joint && r.id == id)?;
+                c.variants = Some((RowKind::Joint, id));
+                c.focus = Some(i);
+                Some(c)
+            });
+            match card {
+                Some(c) => {
+                    app.menu.card.seen = app.session.selection.clone();
+                    app.menu.card.open = Some(c);
+                }
+                None => {
+                    if let Some(d) = crate::dialogs_assembly::open_joint(app, id) {
+                        app.tool = None;
+                        app.dialog = Some(d);
+                    }
+                }
             }
         }
         None => {}
@@ -646,7 +737,14 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     if !free(app) || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         return;
     }
+    // Shift let go after a Shift+wheel step: the focused icon's cross opens, or the cell dialled
+    // under the icon does what a click on it does (the middle closes the cross).
     let mut act: Option<Do> = None;
+    if card.turning && !ctx.input(|i| i.modifiers.shift) {
+        card.turning = false;
+        act = released(&card);
+    }
+    let focused = card.focus.and_then(|i| card.listed().get(i).map(|r| (r.kind, r.id)));
     let mut icons: Vec<((RowKind, u64), egui::Rect)> = Vec::new();
     let resp = Container::new(ctx, Surface::Popup)
         .area(egui::Id::unique("sc_pick_card"))
@@ -673,7 +771,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for row in &card.made_by {
-                        rows(ui, row, card.variants.is_some_and(|k| k != (row.kind, row.id)), &mut act, &mut icons);
+                        rows(ui, row, card.variants.is_some_and(|k| k != (row.kind, row.id)), focused == Some((row.kind, row.id)), &mut act, &mut icons);
                     }
                 });
             }
@@ -684,7 +782,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for row in &card.joints {
-                        rows(ui, row, card.variants.is_some_and(|k| k != (row.kind, row.id)), &mut act, &mut icons);
+                        rows(ui, row, card.variants.is_some_and(|k| k != (row.kind, row.id)), focused == Some((row.kind, row.id)), &mut act, &mut icons);
                     }
                     if card.more > 0 {
                         ui.label(format!("+{}", card.more));
@@ -712,7 +810,11 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
         // A constraint can flip: Flip sits over Edit, a second row above the rules.
         let flips = row.kind == RowKind::Joint && row.rule.is_some();
         let above = if flips { 2.0 } else { 1.0 };
-        let origin = egui::pos2(icon.center().x - CROSS * (left_n as f32 + 0.5) - margin, icon.center().y - CROSS * (above + 0.5) - margin);
+        // Shift+wheel moves the column so the dialled cell sits on the icon (the middle unless turned).
+        let cells = dial_cells(&row);
+        let dialled = card.dial.filter(|i| *i < cells.len()).unwrap_or(above as usize);
+        let lit = |d: Dial| cells.get(dialled) == Some(&d);
+        let origin = egui::pos2(icon.center().x - CROSS * (left_n as f32 + 0.5) - margin, icon.center().y - CROSS * (dialled as f32 + 0.5) - margin);
         let mut clicked: Option<Do> = None;
         let cross = Container::new(ctx, Surface::Popup)
             .area(egui::Id::unique("sc_pick_card_cross"))
@@ -729,7 +831,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 if flips {
                     ui.horizontal(|ui| {
                         blank(ui, left_n);
-                        if cross_cell(ui, &format!("{key}:flip"), "reverse_normal", solidcraft_ui_text::tr("constrain.flip"), false) {
+                        if cross_cell(ui, &format!("{key}:flip"), "reverse_normal", solidcraft_ui_text::tr("constrain.flip"), lit(Dial::Flip)) {
                             clicked = Some(Do::Flip(row.id));
                         }
                     });
@@ -737,7 +839,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 // Edit, above the rules.
                 ui.horizontal(|ui| {
                     blank(ui, left_n);
-                    if cross_cell(ui, &format!("{key}:edit"), "edit", "Edit", false) {
+                    if cross_cell(ui, &format!("{key}:edit"), "edit", "Edit", lit(Dial::Edit)) {
                         clicked = Some(Do::Edit(row.kind, row.id));
                     }
                 });
@@ -754,7 +856,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                     let at = row.rule.map_or_else(|| format!("{key}:here"), |r| format!("variant:{}", r.name()));
                     // The middle: a feature's selects it; a constraint's closes the cross.
                     let tip = if row.kind == RowKind::Feature { format!("Select {tip}") } else { tip };
-                    if cross_cell(ui, &at, &here, &tip, true) {
+                    if cross_cell(ui, &at, &here, &tip, lit(Dial::Here)) {
                         clicked = Some(match row.kind {
                             RowKind::Feature => Do::Select(Sel::Feature { id: row.id }),
                             RowKind::Joint => Do::Variants((row.kind, row.id)),
@@ -771,13 +873,13 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     blank(ui, left_n);
                     let label = if row.suppressed { "Unsuppress" } else { "Suppress" };
-                    if cross_cell(ui, &format!("{key}:suppress"), "suppress", label, false) {
+                    if cross_cell(ui, &format!("{key}:suppress"), "suppress", label, lit(Dial::Suppress)) {
                         clicked = Some(Do::Suppress(row.kind, row.id, !row.suppressed));
                     }
                 });
                 ui.horizontal(|ui| {
                     blank(ui, left_n);
-                    if cross_cell(ui, &format!("{key}:delete"), "delete", "Delete", false) {
+                    if cross_cell(ui, &format!("{key}:delete"), "delete", "Delete", lit(Dial::Delete)) {
                         clicked = Some(Do::Delete(row.kind, row.id));
                     }
                 });
@@ -800,6 +902,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
     // The cross opens and closes without leaving the card.
     if let Do::Variants(k) = act {
         card.variants = if card.variants == Some(k) { None } else { Some(k) };
+        card.dial = None;
         app.menu.card.open = Some(card);
         return;
     }
@@ -863,7 +966,7 @@ fn row_key(row: &Row) -> String {
 /// A feature or joint: its icon alone, its name in the hover text (a suppressed one faded and
 /// struck through). A click opens the cross of what can be done with it. `hidden`: another's cross
 /// is open, so this one keeps its place but is not drawn (the cross would sit over it).
-fn rows(ui: &mut egui::Ui, row: &Row, hidden: bool, act: &mut Option<Do>, icons: &mut Vec<((RowKind, u64), egui::Rect)>) {
+fn rows(ui: &mut egui::Ui, row: &Row, hidden: bool, focused: bool, act: &mut Option<Do>, icons: &mut Vec<((RowKind, u64), egui::Rect)>) {
     let key = row_key(row);
     ui.push_id(&key, |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
@@ -873,6 +976,10 @@ fn rows(ui: &mut egui::Ui, row: &Row, hidden: bool, act: &mut Option<Do>, icons:
         let t = solidcraft_theme::Tokens::get();
         // A faint tile behind the icon, so it stands out on a light card.
         ui.painter().rect(rect.shrink(1.0), 4.0, t.field, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
+        // Stepped to with Shift+wheel: outlined, as the breadcrumbs outline it.
+        if focused {
+            ui.painter().rect_stroke(rect.shrink(1.0), 4.0, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        }
         let ink = if row.suppressed { t.text_dim } else { t.form_ink };
         let tip = if row.suppressed { format!("{} (suppressed)", row.label) } else { row.label.clone() };
         let b = crate::ui_kit::icon_button_colored(ui, rect, &row.icon, &tip, Some(ink));
@@ -953,14 +1060,9 @@ mod tests;
 /// faces, edges or planes that mate joins, so it is plain which two it ties.
 pub(crate) fn lit_references(app: &SolveApp) -> Vec<Sel> {
     let Some(card) = app.menu.card.open.as_ref() else { return Vec::new() };
-    // The mate whose cross is open, else the one whose icon the pointer is on.
-    let id = match card.variants {
-        Some((RowKind::Joint, id)) => id,
-        _ => match card.hover {
-            Some(id) => id,
-            None => return Vec::new(),
-        },
-    };
+    // The mate whose cross is open, else the one whose icon the pointer is on, else the one
+    // Shift+wheel stepped to.
+    let Some(id) = card.mate() else { return Vec::new() };
     let Some(j) = app.session.doc.assembly.joints.iter().find(|j| j.id == id) else { return Vec::new() };
     [&j.a, &j.b]
         .into_iter()
@@ -987,7 +1089,7 @@ fn origin_key(app: &SolveApp, name: &str) -> Option<String> {
 /// A mate's cross is open on the card, or its icon is under the pointer: its references are lit
 /// ([`lit_references`]).
 pub(crate) fn cross_open(app: &SolveApp) -> bool {
-    app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some() || c.hover.is_some())
+    app.menu.card.open.as_ref().is_some_and(|c| c.variants.is_some() || c.mate().is_some())
 }
 
 /// The mate whose cross is open on the card (Smart Edit edits it).
@@ -996,4 +1098,22 @@ pub(crate) fn open_mate(app: &SolveApp) -> Option<u64> {
         (RowKind::Joint, id) => Some(id),
         _ => None,
     }
+}
+
+/// What letting Shift go after a Shift+wheel step does: no cross open, the focused icon's opens;
+/// one open, the dialled cell's action (the middle closes the cross).
+fn released(card: &Card) -> Option<Do> {
+    let Some(k) = card.variants else {
+        let row = card.listed().get(card.focus?).copied()?;
+        return Some(Do::Variants((row.kind, row.id)));
+    };
+    let row = card.listed().into_iter().find(|r| (r.kind, r.id) == k)?;
+    let cells = dial_cells(row);
+    Some(match card.dial.and_then(|i| cells.get(i).copied()).unwrap_or(Dial::Here) {
+        Dial::Flip => Do::Flip(row.id),
+        Dial::Edit => Do::Edit(row.kind, row.id),
+        Dial::Here => Do::Variants(k),
+        Dial::Suppress => Do::Suppress(row.kind, row.id, !row.suppressed),
+        Dial::Delete => Do::Delete(row.kind, row.id),
+    })
 }

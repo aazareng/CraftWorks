@@ -198,3 +198,20 @@ fn features_step_through_history_and_sketch_lines_chain_and_split() {
     h.app.start("ui.drill_down");
     assert_eq!(h.app.session.selection, vec![Sel::SketchMidpoint { id: line }]);
 }
+
+/// Nothing picked: Drill Down picks the design's XY plane, then XZ, YZ and the origin, round
+/// again; Drill Up goes the other way, from nothing to the origin.
+#[test]
+fn nothing_picked_cycles_the_designs_planes_and_origin() {
+    let mut app = SolveApp::new(Session::default(), Services::default());
+    super::down(&mut app);
+    assert_eq!(app.session.selection, vec![Sel::Plane { name: "XY".into() }]);
+    super::down(&mut app);
+    assert_eq!(app.session.selection, vec![Sel::Plane { name: "XZ".into() }]);
+    super::up(&mut app);
+    super::up(&mut app);
+    assert!(matches!(app.session.selection.as_slice(), [Sel::Vertex { body, .. }] if body.is_empty()), "round to the origin: {:?}", app.session.selection);
+    app.session.selection.clear();
+    super::up(&mut app);
+    assert!(matches!(app.session.selection.as_slice(), [Sel::Vertex { .. }]), "up from nothing: the origin");
+}

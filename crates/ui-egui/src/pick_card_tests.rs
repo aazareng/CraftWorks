@@ -409,3 +409,42 @@ fn a_walk_steps_through_a_parts_planes_and_back() {
     super::walk(&mut h.app, -9);
     assert_eq!(h.app.session.selection, vec![part], "back to the part");
 }
+
+/// Shift+wheel on the open card: a notch steps to the mate, letting Shift go opens its cross; two
+/// more notches move Suppress under the icon, letting go suppresses it.
+#[test]
+fn shift_wheel_dials_a_mate_and_letting_go_acts() {
+    let mut h = assembly(|_| {});
+    pick(&mut h, Vec3::new(40.0, 50.0, 30.0));
+    let id = joint_rows(&h)[0].id;
+    let shift = egui::Modifiers { shift: true, ..Default::default() };
+    super::dial(&mut h.app, 1);
+    h.frame_with_modifiers(Vec::new(), shift);
+    assert_eq!(h.app.menu.card.open.as_ref().and_then(|c| c.focus), Some(0), "stepped to the mate");
+    assert_eq!(super::lit_references(&h.app).len(), 2, "its references lit");
+    assert_eq!(h.app.menu.card.crumbs.as_ref().and_then(|(_, c)| c.iter().find_map(|c| c.above.first().map(|m| m.joint))), Some(id));
+    h.frame_with_modifiers(Vec::new(), egui::Modifiers::default());
+    assert_eq!(h.app.menu.card.open.as_ref().and_then(|c| c.variants), Some((super::RowKind::Joint, id)), "Shift let go: its cross");
+    // Flip, Edit, the mate, Suppress, Delete: two notches down from the middle is Delete, one is Suppress.
+    super::dial(&mut h.app, 2);
+    super::dial(&mut h.app, -1);
+    h.frame_with_modifiers(Vec::new(), shift);
+    assert!(!h.app.session.doc.assembly.joints[0].suppressed, "nothing while Shift is held");
+    h.frame_with_modifiers(Vec::new(), egui::Modifiers::default());
+    h.frames(1);
+    assert!(h.app.session.doc.assembly.joints.iter().any(|j| j.id == id && j.suppressed), "suppressed on letting go");
+}
+
+/// A mate's mark over the part in the breadcrumbs opens that mate's cross in the popup.
+#[test]
+fn a_breadcrumb_mate_opens_its_cross() {
+    let mut h = assembly(|_| {});
+    pick(&mut h, Vec3::new(40.0, 50.0, 30.0));
+    let id = h.app.session.doc.assembly.joints[0].id;
+    h.app.menu.card.open = None;
+    h.frames(1);
+    h.step(&json!({"click": {"handle": format!("breadcrumb:mate:{id}")}})).unwrap();
+    h.frames(1);
+    assert_eq!(h.app.menu.card.open.as_ref().and_then(|c| c.variants), Some((super::RowKind::Joint, id)));
+    assert!(h.app.dialog.is_none(), "not the editor");
+}
