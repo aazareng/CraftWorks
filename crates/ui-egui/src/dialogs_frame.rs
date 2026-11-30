@@ -2071,3 +2071,91 @@ pub fn trim_for_feature(app: &SolveApp, kind: &FeatureKind) -> Option<(Kind, Vec
 #[cfg(test)]
 #[path = "dialogs_frame_tests.rs"]
 mod tests;
+
+/// What a picked line's button in the view does to that line's member.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineTurn {
+    /// Turned half a turn about its line (a C's flanges to the other side).
+    Flip,
+    /// Mirrored across its own y axis (a C's long and short legs swap sides).
+    Mirror,
+}
+
+/// Every line picked in every group, with its group's index.
+pub(crate) fn picked_lines(m: &Member, inputs: &[SelInput]) -> Vec<(usize, Sel)> {
+    m.all_groups(inputs)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(k, g)| g.lines.into_iter().filter(|s| matches!(s, Sel::SketchCurve { .. } | Sel::ExternalSketchCurve { .. })).map(move |l| (k, l)))
+        .collect()
+}
+
+/// The `frame.member` parameters that put group `k`'s section on `line` alone: where that one
+/// member goes, as the view's Flip and Mirror buttons place themselves on it.
+pub(crate) fn line_params(app: &SolveApp, m: &Member, inputs: &[SelInput], extra: &Map<String, Value>, k: usize, line: &Sel) -> Option<Value> {
+    let mut m = m.clone();
+    let mut inputs = inputs.to_vec();
+    m.show(k, &mut inputs);
+    let path = inputs.first_mut()?;
+    path.items = vec![line.clone()];
+    m.sync(&path.items);
+    shown_params(app, &m, &inputs, extra).ok()
+}
+
+/// A group's Angle in degrees (empty: 0); none when it is not an angle.
+fn degrees(doc: &solidcraft_engine::doc::Document, text: &str) -> Option<f64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(0.0);
+    }
+    crate::length_input::eval(doc, text, ValueKind::Angle).ok().filter(|a| a.is_finite()).map(f64::to_degrees)
+}
+
+/// `line` of group `k` flipped or mirrored: it moves to the group placed as its own but turned
+/// half a turn (or mirrored), made after the others when there is none, and that group is shown.
+/// A group left with no lines goes. False when the line's Angle isn't an angle.
+pub(crate) fn turn_line(doc: &solidcraft_engine::doc::Document, m: &mut Member, inputs: &mut [SelInput], k: usize, line: &Sel, how: LineTurn) -> bool {
+    let mut groups = m.all_groups(inputs);
+    let Some(from) = groups.get(k).cloned() else { return false };
+    let Some(a) = degrees(doc, &from.angle) else { return false };
+    let wrap = |d: f64| 180.0 - (180.0 - d).rem_euclid(360.0);
+    let (angle, mirror) = match how {
+        LineTurn::Flip => (wrap(a + 180.0), from.mirror),
+        LineTurn::Mirror => (wrap(a), !from.mirror),
+    };
+    let same = |g: &Group| {
+        g.anchor == from.anchor
+            && g.locate == from.locate
+            && g.name == from.name
+            && g.mirror == mirror
+            && degrees(doc, &g.angle).is_some_and(|d| (wrap(d - angle)).abs() < 1e-6)
+    };
+    let to = match groups.iter().position(same) {
+        Some(j) => j,
+        None => {
+            let angle = if angle.abs() < 1e-9 { String::new() } else { format!("{} deg", (angle * 1e6).round() / 1e6 + 0.0) };
+            groups.push(Group { lines: Vec::new(), anchor: from.anchor, locate: from.locate, angle, mirror, name: from.name.clone() });
+            groups.len() - 1
+        }
+    };
+    if let Some(g) = groups.get_mut(k) {
+        g.lines.retain(|l| l != line);
+    }
+    if let Some(g) = groups.get_mut(to) {
+        g.lines.push(line.clone());
+    }
+    // The group the line left goes when it is empty now.
+    let mut to = to;
+    if groups.get(k).is_some_and(|g| g.lines.is_empty()) && groups.len() > 1 {
+        groups.remove(k);
+        if to > k {
+            to -= 1;
+        }
+    }
+    m.groups = groups;
+    m.all = false;
+    // The groups are as they stand: the shown one must not be written back over them.
+    m.current = usize::MAX;
+    m.show(to, inputs);
+    true
+}

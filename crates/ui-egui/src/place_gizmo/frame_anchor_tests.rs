@@ -864,3 +864,50 @@ fn the_arrows_act_on_the_group_shown() {
     show(&mut h, 1);
     assert_eq!(offset(&mut h)[0], "20 mm", "group 2's offset is read back from its locate");
 }
+
+/// Two lines of a square picked: each has Flip and Mirror at its middle. Flip on the second turns
+/// that member over (a group of its own at 180°); Mirror on it then mirrors that group's member;
+/// Flip again brings it back beside the first in one group. OK makes the members as shown.
+#[test]
+fn a_lines_flip_and_mirror_buttons_regroup_it() {
+    let mut h = Harness::new();
+    h.app.set_origin_shown(false);
+    h.app.run("sketch.create", json!({"plane": "XY", "name": "Square"})).unwrap();
+    h.app.run("sketch.line", json!({"points": [[0, 0], [400, 0]]})).unwrap();
+    h.app.run("sketch.line", json!({"points": [[0, 300], [400, 300]]})).unwrap();
+    h.app.run("sketch.finish", json!({})).unwrap();
+    h.settle();
+    h.step(&json!({"call": "ui.view", "params": {"view": "top"}})).unwrap();
+    h.step(&json!({"call": "ui.camera", "params": {"target": [200, 150, 0], "distance": 900}})).unwrap();
+    h.step(&json!({"start": "frame.member"})).unwrap();
+    let sketch = h.app.session.doc.find_feature("Square").unwrap().id;
+    let line = |id: &str| Sel::SketchCurve { sketch: Some(sketch), id: id.into() };
+    h.app.dialog.as_mut().unwrap().inputs[0].items = vec![line("l1"), line("l2")];
+    h.settle();
+    let groups = |h: &mut Harness| {
+        let d = h.app.dialog.as_ref().unwrap();
+        let Kind::Frame(m) = &d.kind else { panic!() };
+        m.all_groups(&d.inputs).into_iter().map(|g| (g.lines.len(), g.angle, g.mirror)).collect::<Vec<_>>()
+    };
+    h.step(&json!({"click": {"handle": "frame_line:flip:1"}})).unwrap();
+    h.settle();
+    assert_eq!(groups(&mut h), vec![(1, String::new(), false), (1, "180 deg".to_string(), false)]);
+    // Group 2 is shown now; its line is the second of the picked lines still.
+    h.step(&json!({"click": {"handle": "frame_line:mirror:1"}})).unwrap();
+    h.settle();
+    assert_eq!(groups(&mut h), vec![(1, String::new(), false), (1, "180 deg".to_string(), true)]);
+    h.step(&json!({"click": {"handle": "frame_line:mirror:1"}})).unwrap();
+    h.step(&json!({"click": {"handle": "frame_line:flip:1"}})).unwrap();
+    h.settle();
+    assert_eq!(groups(&mut h), vec![(2, String::new(), false)], "back in one group");
+    h.step(&json!({"click": {"handle": "frame_line:flip:1"}})).unwrap();
+    h.settle();
+    // The members as shown: the first as drawn, the second turned over.
+    let d = h.app.dialog.as_ref().unwrap();
+    let Kind::Frame(m) = &d.kind else { panic!() };
+    let cmds = crate::dialogs_frame::commands(&h.app, m, &d.inputs, &d.extra).unwrap();
+    for (id, p) in cmds {
+        h.app.run(&id, p).unwrap();
+    }
+    assert_eq!(h.app.session.world_state().unwrap().bodies.len(), 2);
+}

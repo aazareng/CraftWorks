@@ -512,6 +512,7 @@ pub(crate) fn show(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painte
     // Owned only on frames the section is drawn: every early return below leaves nothing owned.
     DRAWN.with(|h| h.borrow_mut().clear());
     OWNED.with(|o| o.borrow_mut().clear());
+    line_buttons(app, ui, painter, proj);
     let marker_id = egui::Id::unique("sc_frame_anchor_position");
     let arrow_ids = [egui::Id::unique("sc_frame_anchor_arrow_a"), egui::Id::unique("sc_frame_anchor_arrow_b")];
     let rotate_id = egui::Id::unique("sc_frame_anchor_rotate");
@@ -871,3 +872,61 @@ pub(crate) fn show(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painte
 #[cfg(test)]
 #[path = "frame_anchor_tests.rs"]
 mod tests;
+
+/// The size of a line's Flip and Mirror buttons, in points.
+const LINE_BUTTON: f32 = 22.0;
+
+/// Each picked line's two buttons, side by side at its middle: Flip turns that member half a turn
+/// about its line (a C's flanges to the other side) and Mirror swaps its sides (a C's long and
+/// short legs); either moves the line into the group placed that way ([`crate::dialogs_frame::turn_line`]).
+/// Published as `frame_line:flip:<n>` and `frame_line:mirror:<n>`, `n` the line's place among the
+/// picked lines.
+fn line_buttons(app: &mut SolveApp, ui: &mut egui::Ui, painter: &egui::Painter, proj: &Proj) {
+    let Some(d) = app.dialog.as_ref().filter(|d| serves(app, d)) else { return };
+    let Kind::Frame(m) = &d.kind else { return };
+    if m.continuous {
+        return;
+    }
+    let lines = crate::dialogs_frame::picked_lines(m, &d.inputs);
+    let t = Tokens::get();
+    let mut clicked: Option<(usize, solidcraft_engine::Sel, crate::dialogs_frame::LineTurn)> = None;
+    for (n, (k, line)) in lines.iter().enumerate() {
+        let Some(p) = crate::dialogs_frame::line_params(app, m, &d.inputs, &d.extra, *k, line) else { continue };
+        let Ok(view) = section_view(app, &p) else { continue };
+        let Some(mid) = proj.to_screen((view.start + view.end) * 0.5) else { continue };
+        for (i, (how, icon, tip, name)) in [
+            (crate::dialogs_frame::LineTurn::Flip, "reverse_normal", "Flip: turn this member over", "flip"),
+            (crate::dialogs_frame::LineTurn::Mirror, "mirror", "Mirror: swap this member's sides", "mirror"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let c = mid + vec2((i as f32 - 0.5) * (LINE_BUTTON + 4.0), 0.0);
+            let rect = egui::Rect::from_center_size(c, vec2(LINE_BUTTON, LINE_BUTTON));
+            let r = ui.interact(rect, egui::Id::unique(("sc_frame_line", name, n)), egui::Sense::click());
+            painter.rect(rect, 5.0, t.field, egui::Stroke::new(1.0, if r.hovered() { t.accent } else { t.control_border }), egui::StrokeKind::Inside);
+            crate::ui_kit::icons::paint_icon(painter, rect.shrink(3.0), icon, if r.hovered() { 1.0 } else { 0.85 });
+            crate::scenario::publish_handle(&format!("frame_line:{name}:{n}"), c);
+            OWNED.with(|o| o.borrow_mut().push(rect));
+            if r.hovered() {
+                ctx_cursor(ui);
+                r.clone().backing_on_hover_text(tip);
+            }
+            if r.clicked() {
+                clicked = Some((*k, line.clone(), how));
+            }
+        }
+    }
+    let Some((k, line, how)) = clicked else { return };
+    let doc = app.session.doc.clone();
+    if let Some(d) = app.dialog.as_mut()
+        && let Kind::Frame(m) = &mut d.kind
+        && crate::dialogs_frame::turn_line(&doc, m, &mut d.inputs, k, &line, how)
+    {
+        d.error = None;
+    }
+}
+
+fn ctx_cursor(ui: &egui::Ui) {
+    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+}
