@@ -35,6 +35,30 @@ It merges SolidCraft's `main` into `my-solidworks-tools`, runs CraftWorks' tests
 the same lines as we did; `git rerere` (on in this clone) remembers each resolution and repeats it
 next time. Resolve what it lists, `git add`, `git commit`, and run the script again.
 
+## Windows installer
+
+```
+powershell -File scripts\craftworks\package-windows.ps1
+```
+
+Builds the app and CLI with a static C runtime and packages them with WiX v5 into
+`dist\release\craftworks-<version>-windows-x64.msi`, a portable zip and the plain
+`CraftWorks-<version>-windows-x64.exe`. The MSI is CraftWorks' own product (name, UpgradeCode,
+install folder, registry key), so it installs next to a SolidCraft install instead of replacing it.
+The `.sc` file type and `solidcraft://` links are still registered under SolidCraft's ProgIds, so
+whichever of the two was installed last opens them. The files are unsigned; SmartScreen asks for
+**More info**, then **Run anyway**.
+
+Publish them as a GitHub release of this repository, not as files in git:
+
+```
+gh release create craftworks-v<version> dist\release\craftworks-*.msi dist\release\craftworks-*-portable.zip --title "CraftWorks <version>" --notes "..."
+```
+
+The build carries SolidCraft's MIT OR Apache-2.0 code and CraftWorks' own app icon and name. The
+SolidCraft look (LICENSE-BRAND) allows personal builds; distributing a modified build under the
+SolidCraft name, logo or app icon needs the maintainers' permission, which is why the installer and
+the app say CraftWorks.
 ## Keeping updates cheap
 
 - New behaviour goes in **our own files** (below), reached from SolidCraft's code through a call or
@@ -62,7 +86,7 @@ next time. Resolve what it lists, `git add`, `git commit`, and run the script ag
 | `assets/locales/pending/assembly-plane-mate.json` | labels of our commands |
 | `crates/look/themes/craftworks.json` | the CraftWorks theme |
 | `docs/craftworks/` | these notes and plans |
-| `scripts/craftworks/` | the sync script |
+| `scripts/craftworks/` | the sync script and the Windows installer script |
 
 ## Hooks in SolidCraft's files
 
@@ -78,6 +102,7 @@ Where a SolidCraft update may conflict. Each is a few lines that call into our f
 | `crates/ui-egui/src/occurrence_drag.rs` | `run_frame`; drag moves only the grabbed part |
 | `crates/ui-egui/src/context_menu.rs` | quick-mate bar and pick card drawn each frame |
 | `crates/ui-egui/src/dialogs.rs` | Hole always remembers its options |
+| `assets/platforms/windows/solidcraft.wxs`, `solidcraft.en-us.wxl` | installer named CraftWorks, with its own UpgradeCode, `Program Files\CraftWorks` and `HKMU\Software\CraftWorks`, so it installs beside SolidCraft |
 | `crates/ui-egui/src/dialogs_assembly.rs` | a part's origin point as a mate reference |
 | `crates/ui-egui/src/dialogs_constrain.rs` | labels and icons of Centre and Align |
 | `crates/ui-egui/src/dialogs_frame.rs` | Merge tangent segments checkbox |
